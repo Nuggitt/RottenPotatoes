@@ -89,17 +89,10 @@ public sealed class Neo4jAuthService(IDriver driver, IConfiguration configuratio
     private async Task LogActivityAsync(long id, string activityType, CancellationToken cancellationToken)
     {
         await using var session = driver.AsyncSession(options => options.WithDatabase(_database));
-        await session.ExecuteWriteAsync(async tx =>
+        await session.ExecuteWriteAsync(tx =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var cursor = await tx.RunAsync("""
-                MATCH (user:User {id: $id}), (sequence:IdSequence {name: 'UserActivity'})
-                SET sequence.value = sequence.value + 1
-                CREATE (user)-[:PERFORMED]->(activity:UserActivity {id: sequence.value, activityType: $activityType,
-                                                                    createdAt: datetime({timezone: 'UTC'})})
-                RETURN activity.id AS id
-                """, new { id, activityType });
-            await cursor.SingleAsync();
+            return Neo4jActivityLog.AppendAsync(tx, id, activityType);
         });
     }
 

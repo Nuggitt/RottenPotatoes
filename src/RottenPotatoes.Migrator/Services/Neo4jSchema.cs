@@ -7,6 +7,9 @@ internal static class Neo4jSchema
     private static readonly (string Label, string Constraint)[] Sequences =
     [
         ("Movie", "movie_id_unique"),
+        ("Series", "series_id_unique"),
+        ("Rating", "rating_id_unique"),
+        ("Review", "review_id_unique"),
         ("User", "user_id_unique"),
         ("UserActivity", "user_activity_id_unique"),
     ];

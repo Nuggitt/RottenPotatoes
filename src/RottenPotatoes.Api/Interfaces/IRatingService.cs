@@ -4,8 +4,8 @@ using RottenPotatoes.Api.Services;
 namespace RottenPotatoes.Api.Interfaces;
 
 /// <summary>
-/// Ratings og reviews fra den indloggede bruger. Fælles kontrakt for MySqlRatingService og
-/// MongoRatingService. En rating og et eventuelt review gemmes altid sammen eller slet ikke.
+/// Ratings og reviews fra den indloggede bruger i MySQL, MongoDB og Neo4j.
+/// En rating og et eventuelt review gemmes altid sammen eller slet ikke.
 /// </summary>
 public interface IRatingService
 {

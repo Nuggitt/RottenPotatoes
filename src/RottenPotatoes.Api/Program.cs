@@ -24,6 +24,9 @@ builder.Services.AddSingleton<IDriver>(_ => GraphDatabase.Driver(
         neo4j["Username"] ?? throw new InvalidOperationException("Angiv Neo4j:Username."),
         neo4j["Password"] ?? throw new InvalidOperationException("Angiv Neo4j:Password."))));
 
+builder.Services.AddSingleton<Neo4jTransactions>();
+builder.Services.AddSingleton<Neo4jTitleStore>();
+
 // Samme kontrakt, én implementering pr. database. Controllerne vælger med [FromKeyedServices]
 // (fx MongoMoviesController -> DatabaseNames.MongoDb -> MongoMovieService).
 builder.Services.AddKeyedScoped<IMovieService, MySqlMovieService>(DatabaseNames.MySql);
@@ -31,8 +34,10 @@ builder.Services.AddKeyedScoped<IMovieService, MongoMovieService>(DatabaseNames.
 builder.Services.AddKeyedScoped<IMovieService, Neo4jMovieService>(DatabaseNames.Neo4j);
 builder.Services.AddKeyedScoped<ISeriesService, MySqlSeriesService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<ISeriesService, MongoSeriesService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<ISeriesService, Neo4jSeriesService>(DatabaseNames.Neo4j);
 builder.Services.AddKeyedScoped<IRatingService, MySqlRatingService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<IRatingService, MongoRatingService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<IRatingService, Neo4jRatingService>(DatabaseNames.Neo4j);
 builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
 builder.Services.AddKeyedScoped<IAuthService, Neo4jAuthService>(DatabaseNames.Neo4j);

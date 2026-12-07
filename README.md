@@ -170,13 +170,13 @@ Porten på din maskine ændres med `API_HOST_PORT` i `.env`, fx `API_HOST_PORT=5
 
 ### Én API, flere databaser
 
-Hver database har sit eget sæt endpoints. For film genbruges controllerlogik, DTO'er og servicekontrakt på tværs af alle tre databaser.
+Hver database har sit eget sæt endpoints. Controllerlogik, DTO'er og servicekontrakter genbruges på tværs af alle tre databaser.
 
 | Endpoints | Services | Database |
 |---|---|---|
 | `/api/mysql/...` (auth, movies, series, ratings) | `MySqlAuthService`, `MySqlMovieService`, `MySqlSeriesService`, `MySqlRatingService` (EF Core) | MySQL |
 | `/api/mongodb/...` (auth, movies, series, ratings) | `MongoAuthService`, `MongoMovieService`, `MongoSeriesService`, `MongoRatingService` (MongoDB.Driver) | MongoDB |
-| `/api/neo4j/...` (auth, movies) | `Neo4jAuthService`, `Neo4jMovieService` (Neo4j.Driver) | Neo4j |
+| `/api/neo4j/...` (auth, movies, series, ratings) | `Neo4jAuthService`, `Neo4jMovieService`, `Neo4jSeriesService`, `Neo4jRatingService` (Neo4j.Driver) | Neo4j |
 
 ```text
 MySqlMoviesController ─┐
@@ -184,13 +184,13 @@ MongoMoviesController ─┼─> MoviesControllerBase ─> IMovieService
 Neo4jMoviesController ─┘
 ```
 
-Film- og auth-controllerne vælger deres service med `[FromKeyedServices]` i `Program.cs`. Serier og ratings bruger samme mønster for MySQL og MongoDB.
+Controllerne vælger deres service med `[FromKeyedServices]` i `Program.cs`.
 MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Migratoren opretter også de unikke indexes på `users.username`, `users.email` og `ratings { userId, target }`. På en eksisterende database kan indexes oprettes uden nulstilling med `make migrator TARGET=mongo-indexes`.
 
 MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræver det. Fx slettes en film og dens ratings i én transaktion.
 `compose.yaml` starter replica settet selv. Det virker også med en eksisterende `mongo-data`-volume.
 
-Neo4j understøtter liste med filtrering, sortering og paginering, opslag på id og `/api/neo4j/movies/top`. Søgning i titel og sprog ignorerer store/små bogstaver, men skelner mellem accenter. Oprettelse, redigering og sletning kræver en `Admin`-JWT fra `/api/neo4j/auth/login`. På en graf migreret før Neo4j-login skal I først køre `make migrator TARGET=neo4j-auth` (afsnit 9).
+Neo4j understøtter filtrering, sortering, paginering og opslag på id for film og serier samt `/api/neo4j/movies/top`. Søgning i titel og sprog ignorerer store/små bogstaver, men skelner mellem accenter. Film og seriers gennemsnit beregnes ud fra de aktuelle ratings ved læsning. Når en titel slettes, slettes dens ratings og anmeldelser, men ikke brugerne eller deres øvrige ratings.
 
 ### Automatisk arkivering i MongoDB
 
@@ -234,9 +234,8 @@ Sådan tester du i Swagger:
 |---|---|
 | `POST /api/{db}/auth/register`, `POST /api/{db}/auth/login` | – |
 | `GET /api/{db}/auth/me`, `POST /api/{db}/auth/logout` | Login i samme database |
-| `POST`/`PUT`/`DELETE` på `/api/{db}/movies` | `Admin` i samme database |
-| `POST`/`PUT`/`DELETE` på `/api/{db}/series` (MySQL og MongoDB) | `Admin` i samme database |
-| Opret/ret/slet ratings og opret reviews (MySQL og MongoDB) | Login i samme database; kun egne ratings, bortset fra at `Admin` må slette andres |
+| `POST`/`PUT`/`DELETE` på `/api/{db}/movies` og `/api/{db}/series` | `Admin` i samme database |
+| Opret/ret/slet ratings og opret reviews | Login i samme database; kun egne ratings, bortset fra at `Admin` må slette andres |
 
 Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Login og logout logges i databasens brugeraktivitet; klienten smider selv tokenet væk.
 
@@ -276,6 +275,8 @@ og `numberOfRatings`, også for titler uden ratings (0 i begge talfelter). Bereg
 `GET /api/mongodb/movies/top?limit=10` bruger film-viewet og udelader film uden ratings.
 
 En ny Neo4j-migrering inkluderer loginfelter og opsætter grafens skema automatisk. Kør `make migrator TARGET=neo4j-auth` på en ældre graf med samme MySQL-kilde. Den tilføjer kun loginfelter til eksisterende brugere uden hash, når id, brugernavn og rolle matcher MySQL. Den opretter ikke brugere og overskriver ikke eksisterende hashes. Ingen ny migrering eller nulstilling er nødvendig.
+
+Hvis grafen allerede understøtter login, kan I nøjes med `make migrator TARGET=neo4j-schema` før første skrivning til serier, ratings og anmeldelser. Den klargør de nye id-sekvenser uden at slette eksisterende data.
 
 Den fulde migrering sletter eller genopretter aldrig data. Hvis måldatabasen allerede har data, stopper den, før der skrives noget.
 Vil du migrere igen, skal du selv nulstille databasen først. Det sletter **alle** data i den:

@@ -209,10 +209,15 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 
 Null-værdier gemmes ikke i Neo4j; propertyen findes så bare ikke på noden.
 
-Neo4j bruger `IdSequence` med unikt `name` til film, brugere og brugeraktiviteter. Migratoren sætter
+Neo4j bruger `IdSequence` med unikt `name` til film, serier, ratings, anmeldelser, brugere og brugeraktiviteter. Migratoren sætter
 hver sekvens til mindst det højeste eksisterende id. Sekvensen og den nye node opdateres i samme
 transaktion. `usernameKey` og `emailKey` foldes uden store/små bogstaver og accenter, så opslag og
 unikhed bruger samme nøgler ved migrering, registrering og login.
+
+Rating-ændringer låser den film eller serie, de tilhører, inden ejerskab og dubletter kontrolleres.
+Sletning af en titel tager den samme lås før sletning af ratings og anmeldelser, så en samtidig
+rating ikke efterlades uden titel. En rating, dens eventuelle anmeldelse og deres auditaktiviteter
+gemmes i én transaktion.
 
 ### Relationships
 
