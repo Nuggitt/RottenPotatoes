@@ -23,4 +23,17 @@ public interface IRatingService
 
     /// <summary>NotFound: ratingen findes ikke. Forbidden: ikke brugerens egen rating. Conflict: har allerede et review.</summary>
     Task<ServiceResult<ReviewDto>> AddReviewAsync(ulong userId, ulong ratingId, string content, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retter scoren på brugerens egen rating; gennemsnittet genberegnes.
+    /// NotFound: ratingen findes ikke. Forbidden: ikke brugerens egen rating.
+    /// </summary>
+    Task<ServiceStatus> UpdateRatingAsync(ulong userId, ulong ratingId, decimal score, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sletter en rating og dens review; gennemsnittet genberegnes. Brugeren skal eje ratingen
+    /// eller have rollen Admin (moderation). NotFound: ratingen eller brugeren findes ikke.
+    /// Forbidden: hverken egen rating eller Admin.
+    /// </summary>
+    Task<ServiceStatus> DeleteRatingAsync(ulong userId, ulong ratingId, CancellationToken cancellationToken = default);
 }

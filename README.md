@@ -119,6 +119,7 @@ make db-apply FILE=database/mysql/changes/02_roles.sql
 make db-apply FILE=database/mysql/changes/03_archive_event_transaction.sql
 make db-apply FILE=database/mysql/changes/04_rating_average_triggers.sql
 make db-apply FILE=database/mysql/changes/05_series_average.sql
+make db-apply FILE=database/mysql/changes/06_rating_procedures.sql
 make db-status                                                           # alle brugere skal stå som OK
 ```
 
@@ -130,6 +131,7 @@ make db-status                                                           # alle 
 | `changes/03_archive_event_transaction.sql` | Eventet `ArchiveOldUserActivity` flytter gammel aktivitet til arkivet i én transaktion (alt eller intet) |
 | `changes/04_rating_average_triggers.sql` | Triggers, der genberegner `Movies.AverageRating`, når en rating rettes eller slettes (`AFTER UPDATE`/`AFTER DELETE`) |
 | `changes/05_series_average.sql` | Kolonnen `Series.AverageRating` og triggers (`AI_`/`AU_`/`AD_Ratings_UpdateSeriesAverage`), så serier har gemt gennemsnit som film. Udfylder også gennemsnittet for alle eksisterende film og serier |
+| `changes/06_rating_procedures.sql` | `AddMovieRating`/`AddSeriesRating` låser selv titlen (`SELECT ... FOR UPDATE`). Nye procedurer `UpdateRating`, `DeleteRating` og `LockRating` (ret/slet rating; Admin må slette andres). Triggers logger `RatingUpdated` og `RatingDeleted` i `UserActivity` |
 
 ## 6. Byg solution
 
@@ -209,6 +211,8 @@ Sådan tester du i Swagger:
 | `POST /api/{db}/auth/register`, `POST /api/{db}/auth/login` | – |
 | `GET /api/{db}/auth/me`, `POST /api/{db}/auth/logout` | Login i samme database |
 | `POST /api/{db}/movies/{id}/ratings`, `POST /api/{db}/series/{id}/ratings`, `POST /api/{db}/ratings/{id}/review` | Login i samme database (review kun på egen rating) |
+| `PUT /api/{db}/ratings/{id}` (ret score) | Login i samme database, kun egen rating |
+| `DELETE /api/{db}/ratings/{id}` | Login i samme database, egen rating eller `Admin` |
 | `POST`/`PUT`/`DELETE` på `/api/{db}/movies` og `/api/{db}/series` | `Admin` i samme database |
 
 Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Login og logout logges i `UserActivity` (MySQL) eller `userActivities` (MongoDB); klienten smider selv tokenet væk.

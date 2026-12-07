@@ -130,7 +130,7 @@ MongoDB har ingen AUTO_INCREMENT, og `_id` er MySQL's heltals-id, så nye dokume
 
 ### Indexes
 
-Migratoren opretter de unikke indexes, før data indsættes (som constraints i Neo4j):
+Migratoren opretter indexes, før data indsættes (som constraints i Neo4j):
 
 | Index | Svarer til i MySQL |
 |---|---|
@@ -138,8 +138,9 @@ Migratoren opretter de unikke indexes, før data indsættes (som constraints i N
 | `users.email` (unik, kollation `en`/strength 1) | `UQ_Users_Email` |
 | `ratings { userId, target.type, target.id }` (unik) | `UQ_Ratings_User_Movie`, `UQ_Ratings_User_Series` |
 | – (reviewet er ét indlejret felt pr. rating) | `UQ_Reviews_RatingId` |
+| `ratings { target.type, target.id }` | `IX_Ratings_MovieId`, `IX_Ratings_SeriesId` (gennemsnit, top-film, sletning af en titels ratings) |
 
-**TODO:** Indexes til queries (fx `ratings.target`, `movies.title`, `movies.genres.id`).
+**TODO:** Indexes til andre queries (fx `movies.title`, `movies.genres.id`).
 
 ---
 

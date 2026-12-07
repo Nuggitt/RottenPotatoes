@@ -16,16 +16,16 @@ namespace RottenPotatoes.Api.Services.Mongo;
 public class MongoAuthService : IAuthService
 {
     private readonly IMongoCollection<UserDocument> _users;
-    private readonly IMongoCollection<UserActivityDocument> _activities;
     private readonly MongoIdGenerator _idGenerator;
+    private readonly MongoUserActivityLog _activityLog;
     private readonly JwtTokenService _tokens;
     private readonly PasswordHasher<UserDocument> _passwordHasher = new();
 
-    public MongoAuthService(IMongoDatabase database, MongoIdGenerator idGenerator, JwtTokenService tokens)
+    public MongoAuthService(IMongoDatabase database, MongoIdGenerator idGenerator, MongoUserActivityLog activityLog, JwtTokenService tokens)
     {
         _users = database.GetCollection<UserDocument>(MongoCollections.Users);
-        _activities = database.GetCollection<UserActivityDocument>(MongoCollections.UserActivities);
         _idGenerator = idGenerator;
+        _activityLog = activityLog;
         _tokens = tokens;
     }
 
@@ -97,14 +97,14 @@ public class MongoAuthService : IAuthService
             return null;
         }
 
-        await LogActivityAsync(user.Id, "Login", cancellationToken);
+        await _activityLog.LogAsync(user.Id, "Login", cancellationToken);
 
         return _tokens.CreateAuthResponse((ulong)user.Id, user.Username, user.Role, DatabaseNames.MongoDb);
     }
 
     /// <summary>Logger "Logout" i userActivities. Tokenet kan ikke trækkes tilbage; klienten smider det selv væk.</summary>
     public Task LogoutAsync(ulong userId, CancellationToken cancellationToken = default)
-        => LogActivityAsync(checked((int)userId), "Logout", cancellationToken);
+        => _activityLog.LogAsync(checked((int)userId), "Logout", cancellationToken);
 
     public async Task<UserDto?> GetUserAsync(ulong userId, CancellationToken cancellationToken = default)
     {
@@ -116,23 +116,6 @@ public class MongoAuthService : IAuthService
             .FirstOrDefaultAsync(cancellationToken);
 
         return user is null ? null : ToDto(user);
-    }
-
-    /// <summary>
-    /// I MySQL indsætter API'et en række i UserActivity; her et dokument i userActivities
-    /// (archivedAt er null, indtil aktiviteten arkiveres).
-    /// </summary>
-    private async Task LogActivityAsync(int userId, string activityType, CancellationToken cancellationToken)
-    {
-        var activity = new UserActivityDocument
-        {
-            Id = await _idGenerator.NextIdAsync(MongoCounter.UserActivities, cancellationToken),
-            UserId = userId,
-            ActivityType = activityType,
-            CreatedAt = DateTime.UtcNow,
-        };
-
-        await _activities.InsertOneAsync(activity, cancellationToken: cancellationToken);
     }
 
     /// <summary>Testbrugerne fra Mandatory 1 har "!seed-login-disabled:..." i stedet for et hash; de kan aldrig logge ind.</summary>

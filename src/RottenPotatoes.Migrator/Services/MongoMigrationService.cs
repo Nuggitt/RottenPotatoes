@@ -35,7 +35,7 @@ public class MongoMigrationService : IMongoMigrationService
         Console.WriteLine($"MongoDB: migrerer til databasen '{_database.DatabaseNamespace.DatabaseName}' ...");
 
         await EnsureCollectionsAreEmptyAsync(cancellationToken);
-        await CreateUniqueIndexesAsync(cancellationToken);
+        await CreateIndexesAsync(cancellationToken);
 
         await MigrateUsersAsync(cancellationToken);
         await MigrateMoviesAsync(cancellationToken);
@@ -45,14 +45,16 @@ public class MongoMigrationService : IMongoMigrationService
     }
 
     /// <summary>
-    /// MySQL's UNIQUE-nøgler som unikke indexes, oprettet før data (som constraints i Neo4j-migreringen),
-    /// så MongoDB håndhæver de samme regler, når API'et skriver:
+    /// Indexes oprettes før data (som constraints i Neo4j-migreringen).
+    /// Unikke indexes = MySQL's UNIQUE-nøgler, så MongoDB håndhæver de samme regler, når API'et skriver:
     ///   UQ_Users_Username / UQ_Users_Email -> users.username / users.email, med samme kollation som
     ///     MySQL (store/små bogstaver og accenter ignoreres).
     ///   UQ_Ratings_User_Movie / UQ_Ratings_User_Series -> ratings { userId, target.type, target.id }.
     ///   UQ_Reviews_RatingId behøver intet index: reviewet er ét indlejret felt på ratingen.
+    /// ratings { target.type, target.id } = IX_Ratings_MovieId / IX_Ratings_SeriesId: gennemsnittet
+    /// af en titels ratings, top-film og sletning af en titels ratings skal ikke læse alle ratings.
     /// </summary>
-    private async Task CreateUniqueIndexesAsync(CancellationToken cancellationToken)
+    private async Task CreateIndexesAsync(CancellationToken cancellationToken)
     {
         var unique = new CreateIndexOptions { Unique = true, Collation = MongoCollations.CaseAndAccentInsensitive };
 
@@ -64,16 +66,21 @@ public class MongoMigrationService : IMongoMigrationService
         ], cancellationToken);
 
         var ratings = _database.GetCollection<RatingDocument>(MongoCollections.Ratings);
-        await ratings.Indexes.CreateOneAsync(
+        await ratings.Indexes.CreateManyAsync(
+        [
             new CreateIndexModel<RatingDocument>(
                 Builders<RatingDocument>.IndexKeys
                     .Ascending(r => r.UserId)
                     .Ascending(r => r.Target.Type)
                     .Ascending(r => r.Target.Id),
                 new CreateIndexOptions { Unique = true }),
-            cancellationToken: cancellationToken);
+            new CreateIndexModel<RatingDocument>(
+                Builders<RatingDocument>.IndexKeys
+                    .Ascending(r => r.Target.Type)
+                    .Ascending(r => r.Target.Id)),
+        ], cancellationToken);
 
-        Console.WriteLine("  unikke indexes: users.username, users.email, ratings { userId, target }");
+        Console.WriteLine("  indexes: users.username (unik), users.email (unik), ratings { userId, target } (unik), ratings { target }");
     }
 
     private async Task EnsureCollectionsAreEmptyAsync(CancellationToken cancellationToken)

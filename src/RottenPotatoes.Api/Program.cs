@@ -27,6 +27,7 @@ builder.Services.AddKeyedScoped<IRatingService, MongoRatingService>(DatabaseName
 builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
 builder.Services.AddScoped<MongoIdGenerator>();
+builder.Services.AddScoped<MongoUserActivityLog>();
 builder.Services.AddSingleton<JwtTokenService>();
 
 var jwtSection = builder.Configuration.GetSection("Jwt");

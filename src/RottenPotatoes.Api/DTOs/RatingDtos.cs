@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace RottenPotatoes.Api.DTOs;
 
-/// <summary>Body til POST /api/mysql/movies/{id}/ratings og /api/mysql/series/{id}/ratings.</summary>
+/// <summary>Body til POST /api/{database}/movies/{id}/ratings og /api/{database}/series/{id}/ratings.</summary>
 public class CreateRatingDto
 {
     /// <summary>Score fra 0.0 til 10.0 med én decimal (CK_Ratings_Score).</summary>
@@ -18,13 +18,21 @@ public class CreateRatingDto
     public string? Review { get; set; }
 }
 
-/// <summary>Body til POST /api/mysql/ratings/{ratingId}/review.</summary>
+/// <summary>Body til POST /api/{database}/ratings/{ratingId}/review.</summary>
 public class CreateReviewDto
 {
     /// <summary>Teksten må ikke være tom (CK_Reviews_Content). [Required] afviser også kun mellemrum.</summary>
     [Required]
     [StringLength(10_000)]
     public string Content { get; set; } = string.Empty;
+}
+
+/// <summary>Body til PUT /api/{database}/ratings/{ratingId}. Kun scoren kan rettes.</summary>
+public class UpdateRatingDto
+{
+    /// <summary>Score fra 0.0 til 10.0 med én decimal (CK_Ratings_Score).</summary>
+    [Range(0.0, 10.0)]
+    public decimal Score { get; set; }
 }
 
 public class RatingDto

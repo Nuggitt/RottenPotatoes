@@ -1,14 +1,20 @@
 using MongoDB.Driver;
+using MongoDB.Driver.Linq;
 using RottenPotatoes.Api.DTOs;
 using RottenPotatoes.Api.Interfaces;
+using RottenPotatoes.Api.Security;
 using RottenPotatoes.Data.Mongo;
 
 namespace RottenPotatoes.Api.Services.Mongo;
 
 /// <summary>
-/// Ratings og reviews i MongoDB (collection "ratings"). Samme regler som de stored procedures
-/// AddMovieRating/AddSeriesRating i MySQL: titlen og brugeren skal findes, og en bruger må kun
-/// rate en titel én gang. Reviewet er indlejret i sin rating, så rating og review er ét dokument.
+/// Ratings og reviews i MongoDB (collection "ratings"). Samme regler som de stored procedures i
+/// MySQL (AddMovieRating/AddSeriesRating, UpdateRating, DeleteRating), og det, MySQL's triggers
+/// gør, sker her i samme transaktion som ændringen:
+///   - averageRating på filmen/serien genberegnes (AI_/AU_/AD_Ratings_Update...Average med
+///     GetAverageMovieRating/GetAverageSeriesRating),
+///   - aktiviteten logges i userActivities (..._LogUserActivity).
+/// Reviewet er indlejret i sin rating, så rating og review er ét dokument.
 /// </summary>
 public class MongoRatingService : IRatingService
 {
@@ -17,14 +23,16 @@ public class MongoRatingService : IRatingService
     private readonly IMongoCollection<SeriesDocument> _series;
     private readonly IMongoCollection<UserDocument> _users;
     private readonly MongoIdGenerator _idGenerator;
+    private readonly MongoUserActivityLog _activityLog;
 
-    public MongoRatingService(IMongoDatabase database, MongoIdGenerator idGenerator)
+    public MongoRatingService(IMongoDatabase database, MongoIdGenerator idGenerator, MongoUserActivityLog activityLog)
     {
         _ratings = database.GetCollection<RatingDocument>(MongoCollections.Ratings);
         _movies = database.GetCollection<MovieDocument>(MongoCollections.Movies);
         _series = database.GetCollection<SeriesDocument>(MongoCollections.Series);
         _users = database.GetCollection<UserDocument>(MongoCollections.Users);
         _idGenerator = idGenerator;
+        _activityLog = activityLog;
     }
 
     public Task<ServiceResult<RatingDto>> RateMovieAsync(ulong userId, uint movieId, decimal score, string? review, CancellationToken cancellationToken = default)
@@ -37,46 +45,142 @@ public class MongoRatingService : IRatingService
     /// Man må kun skrive review på sin egen rating. Reviewet sættes med ét UpdateOne, der kun
     /// rammer ratingen, hvis den endnu ikke har et review (filteret Review == null). Et samtidigt
     /// review på samme rating ændrer derfor intet og giver Conflict, som UQ_Reviews_RatingId i MySQL.
+    /// "Review" logges i samme transaktion.
     /// </summary>
     public async Task<ServiceResult<ReviewDto>> AddReviewAsync(ulong userId, ulong ratingId, string content, CancellationToken cancellationToken = default)
     {
-        // Id'er i MongoDB er int. Et større id fra URL'en kan ikke findes.
-        if (ratingId > int.MaxValue)
+        if (!TryGetDocumentId(ratingId, out var id))
         {
             return ServiceResult<ReviewDto>.NotFound();
         }
 
-        var id = (int)ratingId;
-        var rating = await _ratings.Find(r => r.Id == id).FirstOrDefaultAsync(cancellationToken);
+        using var session = await _ratings.Database.Client.StartSessionAsync(cancellationToken: cancellationToken);
 
-        if (rating is null)
+        return await session.WithTransactionAsync(async (transaction, ct) =>
         {
-            return ServiceResult<ReviewDto>.NotFound();
+            var rating = await _ratings.Find(transaction, r => r.Id == id).FirstOrDefaultAsync(ct);
+
+            if (rating is null)
+            {
+                return ServiceResult<ReviewDto>.NotFound();
+            }
+
+            if ((ulong)rating.UserId != userId)
+            {
+                return ServiceResult<ReviewDto>.Forbidden();
+            }
+
+            if (rating.Review is not null)
+            {
+                return ServiceResult<ReviewDto>.Conflict();
+            }
+
+            var review = await NewReviewAsync(content, ct);
+
+            var result = await _ratings.UpdateOneAsync(
+                transaction,
+                r => r.Id == id && r.Review == null,
+                Builders<RatingDocument>.Update.Set(r => r.Review, review),
+                cancellationToken: ct);
+
+            if (result.ModifiedCount == 0)
+            {
+                return ServiceResult<ReviewDto>.Conflict();
+            }
+
+            await _activityLog.LogAsync(transaction, rating.UserId, "Review", ct);
+
+            return ServiceResult<ReviewDto>.Ok(ToDto(review, rating.Id));
+        }, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Som proceduren UpdateRating: kun ejeren må rette scoren. Gennemsnittet genberegnes, og
+    /// "RatingUpdated" logges, i samme transaktion (som AU-triggerne i MySQL).
+    /// </summary>
+    public async Task<ServiceStatus> UpdateRatingAsync(ulong userId, ulong ratingId, decimal score, CancellationToken cancellationToken = default)
+    {
+        if (!TryGetDocumentId(ratingId, out var id))
+        {
+            return ServiceStatus.NotFound;
         }
 
-        if ((ulong)rating.UserId != userId)
+        using var session = await _ratings.Database.Client.StartSessionAsync(cancellationToken: cancellationToken);
+
+        return await session.WithTransactionAsync(async (transaction, ct) =>
         {
-            return ServiceResult<ReviewDto>.Forbidden();
+            var rating = await _ratings.Find(transaction, r => r.Id == id).FirstOrDefaultAsync(ct);
+
+            if (rating is null)
+            {
+                return ServiceStatus.NotFound;
+            }
+
+            if ((ulong)rating.UserId != userId)
+            {
+                return ServiceStatus.Forbidden;
+            }
+
+            await _ratings.UpdateOneAsync(
+                transaction,
+                r => r.Id == id,
+                Builders<RatingDocument>.Update.Set(r => r.Score, Round(score)),
+                cancellationToken: ct);
+
+            await UpdateAverageRatingAsync(transaction, rating.Target, ct);
+            await _activityLog.LogAsync(transaction, rating.UserId, "RatingUpdated", ct);
+
+            return ServiceStatus.Ok;
+        }, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Som proceduren DeleteRating: ejeren eller en Admin må slette. Rollen læses i databasen,
+    /// ikke fra tokenet, så en fjernet Admin-rolle virker straks. Reviewet forsvinder med, fordi
+    /// det ligger i ratingen. Gennemsnittet genberegnes, og "RatingDeleted" logges på ratingens
+    /// ejer, i samme transaktion (som AD-triggerne i MySQL).
+    /// </summary>
+    public async Task<ServiceStatus> DeleteRatingAsync(ulong userId, ulong ratingId, CancellationToken cancellationToken = default)
+    {
+        if (!TryGetDocumentId(ratingId, out var id))
+        {
+            return ServiceStatus.NotFound;
         }
 
-        if (rating.Review is not null)
+        var documentUserId = checked((int)userId);
+
+        using var session = await _ratings.Database.Client.StartSessionAsync(cancellationToken: cancellationToken);
+
+        return await session.WithTransactionAsync(async (transaction, ct) =>
         {
-            return ServiceResult<ReviewDto>.Conflict();
-        }
+            var rating = await _ratings.Find(transaction, r => r.Id == id).FirstOrDefaultAsync(ct);
 
-        var review = await NewReviewAsync(content, cancellationToken);
+            if (rating is null)
+            {
+                return ServiceStatus.NotFound;
+            }
 
-        var result = await _ratings.UpdateOneAsync(
-            r => r.Id == id && r.Review == null,
-            Builders<RatingDocument>.Update.Set(r => r.Review, review),
-            cancellationToken: cancellationToken);
+            var role = await _users.Find(transaction, u => u.Id == documentUserId)
+                .Project(u => u.Role)
+                .FirstOrDefaultAsync(ct);
 
-        if (result.ModifiedCount == 0)
-        {
-            return ServiceResult<ReviewDto>.Conflict();
-        }
+            if (role is null)
+            {
+                return ServiceStatus.NotFound;
+            }
 
-        return ServiceResult<ReviewDto>.Ok(ToDto(review, rating.Id));
+            if (rating.UserId != documentUserId && role != RoleNames.Admin)
+            {
+                return ServiceStatus.Forbidden;
+            }
+
+            await _ratings.DeleteOneAsync(transaction, r => r.Id == id, cancellationToken: ct);
+
+            await UpdateAverageRatingAsync(transaction, rating.Target, ct);
+            await _activityLog.LogAsync(transaction, rating.UserId, "RatingDeleted", ct);
+
+            return ServiceStatus.Ok;
+        }, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -87,8 +191,11 @@ public class MongoRatingService : IRatingService
     ///      (duplicate key -> Conflict), som UQ_Ratings_User_Movie/Series i MySQL.
     ///   3. Ratingen indsættes med reviewet indlejret. Det er ét dokument, så de gemmes altid
     ///      sammen; MySQL skal bruge en transaktion over Ratings og Reviews for det samme.
-    /// Transaktionen giver ét konsistent øjebliksbillede af titel, bruger og ratings for tjekkene.
-    /// WithTransactionAsync committer og prøver igen ved midlertidige fejl.
+    ///   4. Titlens averageRating genberegnes, og "Rating" (og evt. "Review") logges.
+    /// Trin 4 skriver til titlens dokument, så to samtidige ratings af samme titel støder sammen
+    /// (write conflict); WithTransactionAsync prøver den ene igen med et nyt øjebliksbillede. Det
+    /// svarer til låsen (SELECT ... FOR UPDATE) i MySQL-procedurerne, og gennemsnittet bygger
+    /// aldrig på et forældet billede af ratings.
     /// </summary>
     private async Task<ServiceResult<RatingDto>> AddRatingAsync(
         ulong userId,
@@ -134,12 +241,64 @@ public class MongoRatingService : IRatingService
 
                 await _ratings.InsertOneAsync(transaction, rating, cancellationToken: ct);
 
+                await UpdateAverageRatingAsync(transaction, rating.Target, ct);
+                await _activityLog.LogAsync(transaction, documentUserId, "Rating", ct);
+
+                if (rating.Review is not null)
+                {
+                    await _activityLog.LogAsync(transaction, documentUserId, "Review", ct);
+                }
+
                 return ServiceResult<RatingDto>.Ok(ToDto(rating));
             }, cancellationToken: cancellationToken);
         }
         catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
             return ServiceResult<RatingDto>.Conflict();
+        }
+    }
+
+    /// <summary>
+    /// Svarer til functionerne GetAverageMovieRating/GetAverageSeriesRating: gennemsnittet af
+    /// titlens ratings med to decimaler, 0.00 hvis der ingen er. En aggregation pipeline
+    /// ($match, $group med $avg, $round), læst i transaktionen, så den ser ændringen selv.
+    /// </summary>
+    private async Task<decimal> GetAverageRatingAsync(IClientSessionHandle transaction, RatingTarget target, CancellationToken cancellationToken)
+    {
+        var average = await _ratings.AsQueryable(transaction)
+            .Where(r => r.Target.Type == target.Type && r.Target.Id == target.Id)
+            .GroupBy(r => r.Target.Id)
+            .Select(g => (decimal?)Math.Round(g.Average(r => r.Score), 2))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return average ?? 0.00m;
+    }
+
+    /// <summary>
+    /// Svarer til triggerne AI_/AU_/AD_Ratings_UpdateMovieAverage og ..._UpdateSeriesAverage:
+    /// gemmer titlens nye gennemsnit. UpdatedAt sættes også, som MySQL gør
+    /// (ON UPDATE CURRENT_TIMESTAMP), når triggeren opdaterer rækken.
+    /// </summary>
+    private async Task UpdateAverageRatingAsync(IClientSessionHandle transaction, RatingTarget target, CancellationToken cancellationToken)
+    {
+        var average = await GetAverageRatingAsync(transaction, target, cancellationToken);
+        var now = DateTime.UtcNow;
+
+        if (target.Type == RatingTarget.Movie)
+        {
+            await _movies.UpdateOneAsync(
+                transaction,
+                m => m.Id == target.Id,
+                Builders<MovieDocument>.Update.Set(m => m.AverageRating, average).Set(m => m.UpdatedAt, now),
+                cancellationToken: cancellationToken);
+        }
+        else
+        {
+            await _series.UpdateOneAsync(
+                transaction,
+                s => s.Id == target.Id,
+                Builders<SeriesDocument>.Update.Set(s => s.AverageRating, average).Set(s => s.UpdatedAt, now),
+                cancellationToken: cancellationToken);
         }
     }
 
@@ -154,6 +313,13 @@ public class MongoRatingService : IRatingService
         Content = content.Trim(),
         CreatedAt = DateTime.UtcNow,
     };
+
+    /// <summary>Id'er i MongoDB er int. Et større id fra URL'en kan ikke findes.</summary>
+    private static bool TryGetDocumentId(ulong id, out int documentId)
+    {
+        documentId = id <= int.MaxValue ? (int)id : 0;
+        return id <= int.MaxValue;
+    }
 
     private static RatingDto ToDto(RatingDocument r) => new()
     {

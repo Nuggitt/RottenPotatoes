@@ -8,9 +8,9 @@ using RottenPotatoes.Data.Entities;
 namespace RottenPotatoes.Api.Services.MySql;
 
 /// <summary>
-/// Ratings i MySQL oprettes med de stored procedures AddMovieRating/AddSeriesRating. De validerer
-/// score, bruger, titel og dubletter og indsætter rækken. Databasens triggers opdaterer
-/// Movies.AverageRating/Series.AverageRating og logger "Rating"/"Review" i UserActivity. Parametrene i de interpolerede
+/// Ratings i MySQL oprettes, rettes og slettes med de stored procedures AddMovieRating/AddSeriesRating,
+/// UpdateRating og DeleteRating. De låser titlen, validerer og skriver. Databasens triggers opdaterer
+/// Movies.AverageRating/Series.AverageRating og logger aktiviteten i UserActivity. Parametrene i de interpolerede
 /// SQL-strenge sendes som MySQL-parametre (ingen strengsammensætning -> ingen SQL injection).
 /// </summary>
 public class MySqlRatingService : IRatingService
@@ -23,18 +23,25 @@ public class MySqlRatingService : IRatingService
     }
 
     public Task<ServiceResult<RatingDto>> RateMovieAsync(ulong userId, uint movieId, decimal score, string? review, CancellationToken cancellationToken = default)
-        => AddRatingAsync(
-            $"SELECT Id FROM Movies WHERE Id = {movieId} FOR UPDATE",
-            $"CALL AddMovieRating({userId}, {movieId}, {Round(score)})",
-            review,
-            cancellationToken);
+        => AddRatingAsync($"CALL AddMovieRating({userId}, {movieId}, {Round(score)})", review, cancellationToken);
 
     public Task<ServiceResult<RatingDto>> RateSeriesAsync(ulong userId, uint seriesId, decimal score, string? review, CancellationToken cancellationToken = default)
-        => AddRatingAsync(
-            $"SELECT Id FROM Series WHERE Id = {seriesId} FOR UPDATE",
-            $"CALL AddSeriesRating({userId}, {seriesId}, {Round(score)})",
-            review,
-            cancellationToken);
+        => AddRatingAsync($"CALL AddSeriesRating({userId}, {seriesId}, {Round(score)})", review, cancellationToken);
+
+    /// <summary>
+    /// Proceduren UpdateRating låser ratingen og titlen, tjekker ejerskab og retter scoren.
+    /// Triggerne genberegner gennemsnittet og logger "RatingUpdated".
+    /// </summary>
+    public Task<ServiceStatus> UpdateRatingAsync(ulong userId, ulong ratingId, decimal score, CancellationToken cancellationToken = default)
+        => CallInTransactionAsync($"CALL UpdateRating({userId}, {ratingId}, {Round(score)})", cancellationToken);
+
+    /// <summary>
+    /// Proceduren DeleteRating låser ratingen og titlen, tjekker at brugeren ejer ratingen eller er
+    /// Admin (rollen læses i databasen) og sletter den. Reviewet slettes af ON DELETE CASCADE, og
+    /// triggerne genberegner gennemsnittet og logger "RatingDeleted".
+    /// </summary>
+    public Task<ServiceStatus> DeleteRatingAsync(ulong userId, ulong ratingId, CancellationToken cancellationToken = default)
+        => CallInTransactionAsync($"CALL DeleteRating({userId}, {ratingId})", cancellationToken);
 
     /// <summary>
     /// Man må kun skrive review på sin egen rating. Triggeren logger "Review" ved INSERT.
@@ -83,39 +90,59 @@ public class MySqlRatingService : IRatingService
     /// <summary>
     /// Procedurernes SIGNAL SQLSTATE '45000'-fejl -> HTTP-udfald. "User does not exist" betyder,
     /// at brugeren i tokenet er slettet. "Score must be between ..." er ikke med: [Range] på
-    /// CreateRatingDto afviser den med 400, før proceduren kaldes.
+    /// CreateRatingDto/UpdateRatingDto afviser den med 400, før proceduren kaldes.
     /// </summary>
     private static readonly Dictionary<string, ServiceStatus> ProcedureErrors = new()
     {
         ["Movie does not exist"] = ServiceStatus.NotFound,
         ["Series does not exist"] = ServiceStatus.NotFound,
         ["User does not exist"] = ServiceStatus.NotFound,
+        ["Rating does not exist"] = ServiceStatus.NotFound,
+        ["Rating belongs to another user"] = ServiceStatus.Forbidden,
         ["User has already rated this movie"] = ServiceStatus.Conflict,
         ["User has already rated this series"] = ServiceStatus.Conflict,
     };
 
     /// <summary>
+    /// Kalder en procedure, der ikke returnerer noget (UpdateRating/DeleteRating), i en transaktion.
+    /// Transaktionen er nødvendig, for at procedurens låse holder, til ændringen er færdig: uden
+    /// den slipper MySQL låsen efter hvert statement i proceduren.
+    /// </summary>
+    private async Task<ServiceStatus> CallInTransactionAsync(FormattableString procedureCall, CancellationToken cancellationToken)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            await _context.Database.ExecuteSqlAsync(procedureCall, cancellationToken);
+        }
+        catch (MySqlException ex) when (ex.SqlState == "45000" && ProcedureErrors.ContainsKey(ex.Message))
+        {
+            return ProcedureErrors[ex.Message];
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return ServiceStatus.Ok;
+    }
+
+    /// <summary>
     /// Én transaktion pr. rating:
-    ///   1. Lås titlens række (SELECT ... FOR UPDATE). Låsen holdes til Commit/Rollback, så ratings
-    ///      af samme titel kører én ad gangen. Uden den gav 100 samtidige ratings af samme film
-    ///      31 deadlocks (MySQL-fejl 1213), og den gør procedurens dublet-tjek pålideligt. Den skal
-    ///      være første statement, så snapshottet (REPEATABLE READ) først oprettes efter låsen.
-    ///   2. Opret ratingen med proceduren (triggers opdaterer gennemsnit og logger aktivitet).
+    ///   1. Proceduren låser titlens række (SELECT ... FOR UPDATE), validerer og indsætter ratingen.
+    ///      Låsen holdes til Commit/Rollback, så ratings af samme titel kører én ad gangen (uden den
+    ///      gav 100 samtidige ratings af samme film 31 deadlocks, MySQL-fejl 1213), og procedurens
+    ///      dublet-tjek er pålideligt. Triggers opdaterer gennemsnittet og logger aktiviteten.
     ///      Kun ToListAsync, fordi First/Single ville lægge CALL i en subquery, hvilket MySQL ikke kan.
-    ///   3. Gem reviewet i samme transaktion, hvis der er et.
-    ///   4. Commit.
+    ///   2. Gem reviewet i samme transaktion, hvis der er et.
+    ///   3. Commit.
     /// Returneres der før Commit, eller kastes en exception, ruller "await using" transaktionen
     /// tilbage, så der aldrig gemmes en rating uden det review, brugeren sendte med.
     /// </summary>
     private async Task<ServiceResult<RatingDto>> AddRatingAsync(
-        FormattableString lockTitle,
         FormattableString procedureCall,
         string? review,
         CancellationToken cancellationToken)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-
-        await _context.Database.ExecuteSqlAsync(lockTitle, cancellationToken);
 
         ulong ratingId;
 

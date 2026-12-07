@@ -57,6 +57,28 @@ public abstract class RatingsControllerBase : ControllerBase
         => ToActionResult(await _ratingService.AddReviewAsync(User.GetUserId(), ratingId, dto.Content, cancellationToken),
             conflictTitle: "Ratingen har allerede et review.");
 
+    /// <summary>Retter scoren (0–10) på din egen rating. Gennemsnittet genberegnes.</summary>
+    [HttpPut("ratings/{ratingId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateRating(ulong ratingId, UpdateRatingDto dto, CancellationToken cancellationToken)
+        => ToNoContentResult(await _ratingService.UpdateRatingAsync(User.GetUserId(), ratingId, dto.Score, cancellationToken));
+
+    /// <summary>
+    /// Sletter din egen rating og dens review. Admin må slette alle ratings (moderation).
+    /// Gennemsnittet genberegnes.
+    /// </summary>
+    [HttpDelete("ratings/{ratingId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteRating(ulong ratingId, CancellationToken cancellationToken)
+        => ToNoContentResult(await _ratingService.DeleteRatingAsync(User.GetUserId(), ratingId, cancellationToken));
+
     /// <summary>Oversætter et ServiceResult til HTTP: Ok -> 201 med body, ellers 404, 403 eller 409 med conflictTitle.</summary>
     private ActionResult<T> ToActionResult<T>(ServiceResult<T> result, string conflictTitle) => result.Status switch
     {
@@ -65,5 +87,14 @@ public abstract class RatingsControllerBase : ControllerBase
         ServiceStatus.Forbidden => Forbid(),
         ServiceStatus.Conflict => Problem(statusCode: StatusCodes.Status409Conflict, title: conflictTitle),
         _ => throw new InvalidOperationException($"Ukendt status: {result.Status}"),
+    };
+
+    /// <summary>Oversætter udfaldet af en ændring uden svar-body: Ok -> 204, ellers 404 eller 403.</summary>
+    private IActionResult ToNoContentResult(ServiceStatus status) => status switch
+    {
+        ServiceStatus.Ok => NoContent(),
+        ServiceStatus.NotFound => NotFound(),
+        ServiceStatus.Forbidden => Forbid(),
+        _ => throw new InvalidOperationException($"Ukendt status: {status}"),
     };
 }
