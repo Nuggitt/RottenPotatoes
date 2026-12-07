@@ -7,9 +7,12 @@ using RottenPotatoes.Api.Services;
 
 namespace RottenPotatoes.Api.Controllers;
 
-/// <summary>Ratings og reviews. Kræver login (User eller Admin); brugeren tages fra tokenet.</summary>
+/// <summary>
+/// Ratings og reviews i MySQL. Kræver login (User eller Admin); brugeren tages fra tokenet.
+/// </summary>
 [ApiController]
 [Authorize]
+[Route("api/mysql")]
 public class RatingsController : ControllerBase
 {
     private readonly IRatingService _ratingService;
@@ -20,7 +23,7 @@ public class RatingsController : ControllerBase
     }
 
     /// <summary>Giver en film en rating (0–10) og evt. et review i samme transaktion. Én rating pr. bruger pr. film.</summary>
-    [HttpPost("api/movies/{movieId}/ratings")]
+    [HttpPost("movies/{movieId}/ratings")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -31,7 +34,7 @@ public class RatingsController : ControllerBase
             conflictTitle: "Du har allerede ratet denne film.");
 
     /// <summary>Giver en serie en rating (0–10) og evt. et review i samme transaktion. Én rating pr. bruger pr. serie.</summary>
-    [HttpPost("api/series/{seriesId}/ratings")]
+    [HttpPost("series/{seriesId}/ratings")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -42,7 +45,7 @@ public class RatingsController : ControllerBase
             conflictTitle: "Du har allerede ratet denne serie.");
 
     /// <summary>Skriver et review på din egen rating. Ét review pr. rating.</summary>
-    [HttpPost("api/ratings/{ratingId}/review")]
+    [HttpPost("ratings/{ratingId}/review")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

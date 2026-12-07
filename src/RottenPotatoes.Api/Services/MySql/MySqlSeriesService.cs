@@ -5,17 +5,17 @@ using RottenPotatoes.Api.Interfaces;
 using RottenPotatoes.Data.Context;
 using RottenPotatoes.Data.Entities;
 
-namespace RottenPotatoes.Api.Services;
+namespace RottenPotatoes.Api.Services.MySql;
 
 /// <summary>
-/// Samme opbygning som MovieService. Forskelle: Seasons/Episodes i stedet for Duration,
+/// Samme opbygning som MySqlMovieService. Forskelle: Seasons/Episodes i stedet for Duration,
 /// og AverageRating beregnes ud fra Ratings, fordi Series ikke har en AverageRating-kolonne.
 /// </summary>
-public class SeriesService : ISeriesService
+public class MySqlSeriesService : ISeriesService
 {
     private readonly RottenPotatoesDbContext _context;
 
-    public SeriesService(RottenPotatoesDbContext context)
+    public MySqlSeriesService(RottenPotatoesDbContext context)
     {
         _context = context;
     }

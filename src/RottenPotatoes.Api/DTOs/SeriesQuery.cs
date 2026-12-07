@@ -1,7 +1,7 @@
 namespace RottenPotatoes.Api.DTOs;
 
 /// <summary>
-/// Query-parametre til GET /api/series.
+/// Query-parametre til GET /api/{database}/series.
 /// SortBy: title, releaseDate, seasons eller averageRating (ellers sorteres efter id).
 /// </summary>
 public class SeriesQuery : PaginationQuery

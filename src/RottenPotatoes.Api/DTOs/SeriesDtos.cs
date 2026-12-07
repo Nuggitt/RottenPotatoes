@@ -23,18 +23,15 @@ public class SeriesDto
     /// <summary>Antal afsnit i alt.</summary>
     public ushort? Episodes { get; set; }
 
-    /// <summary>
-    /// Gennemsnit af seriens ratings. Series har ingen AverageRating-kolonne,
-    /// så værdien beregnes ud fra Ratings, når serien hentes (0 hvis ingen ratings).
-    /// </summary>
+    /// <summary>Gennemsnit af seriens ratings (0 hvis ingen ratings).</summary>
     public decimal AverageRating { get; set; }
 
     public List<GenreDto> Genres { get; set; } = [];
 }
 
 /// <summary>
-/// Body til POST /api/series. Kun de felter, brugeren må sætte: CreatedAt og UpdatedAt sætter MySQL.
-/// Grænserne matcher kolonnerne og CHECK-constraints i Series.
+/// Body til POST /api/{database}/series. Kun de felter, brugeren må sætte: Id, CreatedAt og
+/// UpdatedAt sættes af systemet. Grænserne matcher kolonnerne og CHECK-constraints i MySQL-tabellen Series.
 /// </summary>
 public class CreateSeriesDto
 {
@@ -60,7 +57,7 @@ public class CreateSeriesDto
     public ushort? Episodes { get; set; }
 }
 
-/// <summary>Body til PUT /api/series/{id}. Samme felter som ved oprettelse (PUT erstatter hele serien).</summary>
+/// <summary>Body til PUT /api/{database}/series/{id}. Samme felter som ved oprettelse (PUT erstatter hele serien).</summary>
 public class UpdateSeriesDto : CreateSeriesDto
 {
 }

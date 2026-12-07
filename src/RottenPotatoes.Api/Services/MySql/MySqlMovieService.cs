@@ -5,17 +5,17 @@ using RottenPotatoes.Api.Interfaces;
 using RottenPotatoes.Data.Context;
 using RottenPotatoes.Data.Entities;
 
-namespace RottenPotatoes.Api.Services;
+namespace RottenPotatoes.Api.Services.MySql;
 
 /// <summary>
-/// CRUD for film. EF Core oversætter LINQ til SQL med parametre, og rå SQL skrives kun som
+/// CRUD for film i MySQL. EF Core oversætter LINQ til SQL med parametre, og rå SQL skrives kun som
 /// interpolerede strenge (parametre), aldrig med strengsammensætning -> ingen SQL injection.
 /// </summary>
-public class MovieService : IMovieService
+public class MySqlMovieService : IMovieService
 {
     private readonly RottenPotatoesDbContext _context;
 
-    public MovieService(RottenPotatoesDbContext context)
+    public MySqlMovieService(RottenPotatoesDbContext context)
     {
         _context = context;
     }

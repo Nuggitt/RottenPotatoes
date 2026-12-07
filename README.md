@@ -8,15 +8,15 @@ Projektet laves i faget *Databases for Developers* på EK:
 
 | Del | Teknologi |
 |---|---|
-| API | ASP.NET Core Web API (.NET 10), Swagger UI |
+| API | ASP.NET Core Web API (.NET 10), Swagger UI, EF Core (MySQL), MongoDB.Driver 3.14.0 |
 | ORM | EF Core 9.0.23 + Pomelo.EntityFrameworkCore.MySql 9.0.0 |
 | Migrator | .NET 10 console app, MongoDB.Driver 3.14.0, Neo4j.Driver 6.5.1 |
 | Databaser | MySQL 8.4 LTS, MongoDB 8.0, Neo4j 2026.10 Community |
 | Værktøjer | Docker Compose V2, GNU Make |
 
 ```text
-src/RottenPotatoes.Api        Web API (Controllers, DTOs, Services, Interfaces)
-src/RottenPotatoes.Data       EF Core DbContext + scaffoldede entities
+src/RottenPotatoes.Api        Web API (Controllers, DTOs, Services/MySql + Services/Mongo, Interfaces)
+src/RottenPotatoes.Data       EF Core DbContext + scaffoldede entities, MongoDB-dokumenter (Mongo/)
 src/RottenPotatoes.Migrator   Migrator (MySQL -> MongoDB og Neo4j)
 database/mysql/init           MySQL-dump (importeres ved første start)
 database/mysql/security       SQL-scripts til brugere og rettigheder
@@ -163,6 +163,27 @@ make api
 Loggen viser bagefter `Now listening on: http://[::]:8080`. Det er porten inde i containeren, ikke den, du skal bruge i browseren.
 Porten på din maskine ændres med `API_HOST_PORT` i `.env`, fx `API_HOST_PORT=5000` giver http://localhost:5000/swagger.
 
+### Én API, flere databaser
+
+Hver database har sit eget sæt endpoints. Controllerne og DTO'erne er fælles. Kun servicen bag skifter:
+
+| Endpoints | Service | Database |
+|---|---|---|
+| `/api/mysql/movies`, `/api/mysql/series` | `MySqlMovieService`, `MySqlSeriesService` (EF Core) | MySQL |
+| `/api/mongodb/movies`, `/api/mongodb/series` | `MongoMovieService`, `MongoSeriesService` (MongoDB.Driver) | MongoDB |
+
+```text
+MongoMoviesController ─┐
+MySqlMoviesController ─┴─> MoviesControllerBase ─> IMovieService ─┬─> MySqlMovieService ─> MySQL
+                                                                    └─> MongoMovieService ─> MongoDB
+```
+
+`MySqlMoviesController` og `MongoMoviesController` arver al logik fra `MoviesControllerBase` og vælger kun route og service (`[FromKeyedServices]`, registreret i `Program.cs`).
+MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Ratings, reviews og login bruger indtil videre kun MySQL.
+
+MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræver det. Fx slettes en film og dens ratings i én transaktion.
+`compose.yaml` starter replica settet selv. Det virker også med en eksisterende `mongo-data`-volume.
+
 ### Login og roller
 
 | Rolle | Må |
@@ -183,8 +204,8 @@ Sådan tester du i Swagger:
 |---|---|
 | `POST /api/auth/register`, `POST /api/auth/login` | – |
 | `GET /api/auth/me`, `POST /api/auth/logout` | Login |
-| `POST /api/movies/{id}/ratings`, `POST /api/series/{id}/ratings`, `POST /api/ratings/{id}/review` | Login (review kun på egen rating) |
-| `POST`/`PUT`/`DELETE` på `/api/movies` og `/api/series` | `Admin` |
+| `POST /api/mysql/movies/{id}/ratings`, `POST /api/mysql/series/{id}/ratings`, `POST /api/mysql/ratings/{id}/review` | Login (review kun på egen rating) |
+| `POST`/`PUT`/`DELETE` på `/api/{mysql,mongodb}/movies` og `/api/{mysql,mongodb}/series` | `Admin` |
 
 Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Logout logges i `UserActivity`; klienten smider selv tokenet væk.
 
@@ -215,7 +236,7 @@ make up
 
 Mapping og designbeslutninger: `docs/database-mapping.md`. Se resultatet:
 
-- **MongoDB Compass:** `mongodb://rp_admin:skift_mig_mongo@localhost:27017/?authSource=admin`, databasen `RottenPotatoes`
+- **MongoDB Compass:** `mongodb://rp_admin:skift_mig_mongo@localhost:27017/?authSource=admin&directConnection=true`, databasen `RottenPotatoes`. `directConnection=true` er nødvendig, fordi replica settets medlem hedder `mongo:27017`, som kun kendes inde i Docker-netværket
 - **Neo4j Browser:** http://localhost:7474 (bruger `neo4j`, password `NEO4J_PASSWORD` fra `.env`). Eksempel-queries ligger i `database/neo4j/design/example-queries.cypher`
 
 ## 10. Stop containerne

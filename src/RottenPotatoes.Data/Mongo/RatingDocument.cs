@@ -1,7 +1,7 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
-namespace RottenPotatoes.Migrator.Models.Mongo;
+namespace RottenPotatoes.Data.Mongo;
 
 /// <summary>Collection "ratings". Design: database/mongodb/design/ratings.json.</summary>
 public class RatingDocument

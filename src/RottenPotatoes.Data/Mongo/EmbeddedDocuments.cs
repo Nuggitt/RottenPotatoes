@@ -1,6 +1,6 @@
 using MongoDB.Bson.Serialization.Attributes;
 
-namespace RottenPotatoes.Migrator.Models.Mongo;
+namespace RottenPotatoes.Data.Mongo;
 
 // Indlejrede dokumenter. [BsonNoId] sørger for, at feltet hedder "id" og ikke "_id".
 
@@ -30,6 +30,10 @@ public class PersonReference
 [BsonNoId]
 public class RatingTarget
 {
+    public const string Movie = "movie";
+    public const string Series = "series";
+
+    /// <summary><see cref="Movie"/> eller <see cref="Series"/>.</summary>
     public string Type { get; set; } = string.Empty;
 
     public int Id { get; set; }

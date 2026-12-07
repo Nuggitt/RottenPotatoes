@@ -1,4 +1,4 @@
-namespace RottenPotatoes.Migrator.Models.Mongo;
+namespace RottenPotatoes.Data.Mongo;
 
 /// <summary>Collection "users". Design: database/mongodb/design/users.json.</summary>
 public class UserDocument

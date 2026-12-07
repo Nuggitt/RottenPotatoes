@@ -1,7 +1,7 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
-namespace RottenPotatoes.Migrator.Models.Mongo;
+namespace RottenPotatoes.Data.Mongo;
 
 /// <summary>
 /// Collection "series". Design: database/mongodb/design/series.json.

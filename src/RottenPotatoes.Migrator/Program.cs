@@ -1,11 +1,10 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using MongoDB.Driver;
 using Neo4j.Driver;
 using RottenPotatoes.Data.Context;
+using RottenPotatoes.Data.Mongo;
 using RottenPotatoes.Migrator.Interfaces;
-using RottenPotatoes.Migrator.Models.Mongo;
 using RottenPotatoes.Migrator.Services;
 
 // Engangsmigrering: MySQL -> MongoDB og Neo4j.
@@ -20,10 +19,9 @@ var config = builder.Configuration;
 // MySQL-brugeren rp_migrator har kun SELECT: migratoren kan ikke ændre data i MySQL.
 builder.Services.AddRottenPotatoesData(config.GetConnectionString("RottenPotatoesMigrator"), "RottenPotatoesMigrator");
 
-// Klienterne forbinder først, når de bruges.
-builder.Services.AddSingleton<IMongoClient>(_ => new MongoClient(Required(config, "ConnectionStrings:MongoDb")));
-builder.Services.AddSingleton(sp =>
-    sp.GetRequiredService<IMongoClient>().GetDatabase(Required(config, "MongoDb:DatabaseName")));
+// Klienterne forbinder først, når de bruges. AddRottenPotatoesMongo slår også camelCase-feltnavne
+// til (title, releaseDate ...) som i designet.
+builder.Services.AddRottenPotatoesMongo(config.GetConnectionString("MongoDb"), config["MongoDb:DatabaseName"]);
 builder.Services.AddSingleton<IDriver>(_ => GraphDatabase.Driver(
     Required(config, "Neo4j:Uri"),
     AuthTokens.Basic(Required(config, "Neo4j:Username"), Required(config, "Neo4j:Password"))));
@@ -31,9 +29,6 @@ builder.Services.AddSingleton<IDriver>(_ => GraphDatabase.Driver(
 builder.Services.AddScoped<IMySqlDataReader, MySqlDataReader>();
 builder.Services.AddScoped<IMongoMigrationService, MongoMigrationService>();
 builder.Services.AddScoped<INeo4jMigrationService, Neo4jMigrationService>();
-
-// camelCase-feltnavne i MongoDB (title, releaseDate ...) som i designet.
-MongoConventions.Register();
 
 // Hvilken database der migreres til: "mongo", "neo4j" eller begge (intet argument).
 // Bruges fx efter en vellykket Mongo-migrering: make migrator TARGET=neo4j

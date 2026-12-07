@@ -7,13 +7,17 @@ using RottenPotatoes.Api.Security;
 
 namespace RottenPotatoes.Api.Controllers;
 
+/// <summary>
+/// Endpoints for film, skrevet én gang for alle databaser. Hver database har en lille
+/// controller, der arver herfra og kun bestemmer route og hvilken IMovieService der bruges,
+/// fx MySqlMoviesController (api/mysql/movies) og MongoMoviesController (api/mongodb/movies).
+/// </summary>
 [ApiController]
-[Route("api/movies")]
-public class MoviesController : ControllerBase
+public abstract class MoviesControllerBase : ControllerBase
 {
     private readonly IMovieService _movieService;
 
-    public MoviesController(IMovieService movieService)
+    protected MoviesControllerBase(IMovieService movieService)
     {
         _movieService = movieService;
     }
@@ -31,7 +35,7 @@ public class MoviesController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>Henter de bedst ratede film (stored procedure GetTopRatedMovies). Film uden ratings er ikke med.</summary>
+    /// <summary>Henter de bedst ratede film. Film uden ratings er ikke med.</summary>
     [HttpGet("top")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -58,7 +62,7 @@ public class MoviesController : ControllerBase
         return Ok(movie);
     }
 
-    /// <summary>Opretter en film. Svarer 201 Created med en Location-header, der peger på GET /api/movies/{id}.</summary>
+    /// <summary>Opretter en film. Svarer 201 Created med en Location-header, der peger på GET .../movies/{id}.</summary>
     [HttpPost]
     [Authorize(Roles = RoleNames.Admin)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -92,7 +96,7 @@ public class MoviesController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Sletter en film. Filmens ratings og reviews slettes også (ON DELETE CASCADE).</summary>
+    /// <summary>Sletter en film. Filmens ratings og reviews slettes også.</summary>
     [HttpDelete("{id}")]
     [Authorize(Roles = RoleNames.Admin)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

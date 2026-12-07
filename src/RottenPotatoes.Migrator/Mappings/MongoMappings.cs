@@ -1,5 +1,5 @@
 using RottenPotatoes.Data.Entities;
-using RottenPotatoes.Migrator.Models.Mongo;
+using RottenPotatoes.Data.Mongo;
 
 namespace RottenPotatoes.Migrator.Mappings;
 
@@ -67,8 +67,8 @@ public static class MongoMappings
         UserId = checked((int)rating.UserId),
         // CK_Ratings_ExactlyOneTarget garanterer, at præcis én af MovieId/SeriesId er sat.
         Target = rating.MovieId is { } movieId
-            ? new RatingTarget { Type = "movie", Id = checked((int)movieId) }
-            : new RatingTarget { Type = "series", Id = checked((int)rating.SeriesId!.Value) },
+            ? new RatingTarget { Type = RatingTarget.Movie, Id = checked((int)movieId) }
+            : new RatingTarget { Type = RatingTarget.Series, Id = checked((int)rating.SeriesId!.Value) },
         Score = rating.Score,
         CreatedAt = Utc(rating.CreatedAt),
         Review = rating.Review is null

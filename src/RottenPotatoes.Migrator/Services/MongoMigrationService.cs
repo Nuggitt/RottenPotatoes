@@ -1,7 +1,7 @@
 using MongoDB.Driver;
+using RottenPotatoes.Data.Mongo;
 using RottenPotatoes.Migrator.Interfaces;
 using RottenPotatoes.Migrator.Mappings;
-using RottenPotatoes.Migrator.Models.Mongo;
 
 namespace RottenPotatoes.Migrator.Services;
 
@@ -14,7 +14,12 @@ public class MongoMigrationService : IMongoMigrationService
 {
     private const int BatchSize = 10_000;
 
-    private static readonly string[] CollectionNames = ["users", "movies", "series", "ratings", "userActivities"];
+    /// <summary>Counters er med, så en gammel id-tæller fra API'et aldrig kan uddele id'er, der allerede findes.</summary>
+    private static readonly string[] CollectionNames =
+    [
+        MongoCollections.Users, MongoCollections.Movies, MongoCollections.Series,
+        MongoCollections.Ratings, MongoCollections.UserActivities, MongoCollections.Counters,
+    ];
 
     private readonly IMySqlDataReader _reader;
     private readonly IMongoDatabase _database;
@@ -67,7 +72,7 @@ public class MongoMigrationService : IMongoMigrationService
         var users = await _reader.GetUsersAsync(cancellationToken);
         var documents = users.Select(MongoMappings.ToDocument);
 
-        await InsertInBatchesAsync("users", documents, cancellationToken);
+        await InsertInBatchesAsync(MongoCollections.Users, documents, cancellationToken);
     }
 
     private async Task MigrateMoviesAsync(CancellationToken cancellationToken)
@@ -79,7 +84,7 @@ public class MongoMigrationService : IMongoMigrationService
         // (triggeren kører kun ved nye ratings). Film uden ratings får 0.
         var documents = movies.Select(m => MongoMappings.ToDocument(m, averages.GetValueOrDefault(m.Id)));
 
-        await InsertInBatchesAsync("movies", documents, cancellationToken);
+        await InsertInBatchesAsync(MongoCollections.Movies, documents, cancellationToken);
     }
 
     private async Task MigrateSeriesAsync(CancellationToken cancellationToken)
@@ -90,12 +95,12 @@ public class MongoMigrationService : IMongoMigrationService
         // Series har ingen AverageRating-kolonne, så den beregnes ud fra Ratings.
         var documents = series.Select(s => MongoMappings.ToDocument(s, averages.GetValueOrDefault(s.Id)));
 
-        await InsertInBatchesAsync("series", documents, cancellationToken);
+        await InsertInBatchesAsync(MongoCollections.Series, documents, cancellationToken);
     }
 
     private async Task MigrateRatingsAsync(CancellationToken cancellationToken)
     {
-        var collection = _database.GetCollection<RatingDocument>("ratings");
+        var collection = _database.GetCollection<RatingDocument>(MongoCollections.Ratings);
         var total = 0;
 
         // Læs og skriv i bidder, så alle 500.000 ratings ikke skal ligge i hukommelsen samtidig.
@@ -117,7 +122,7 @@ public class MongoMigrationService : IMongoMigrationService
         var documents = active.Select(MongoMappings.ToDocument)
             .Concat(archived.Select(MongoMappings.ToDocument));
 
-        await InsertInBatchesAsync("userActivities", documents, cancellationToken);
+        await InsertInBatchesAsync(MongoCollections.UserActivities, documents, cancellationToken);
     }
 
     private async Task InsertInBatchesAsync<T>(string collectionName, IEnumerable<T> documents, CancellationToken cancellationToken)

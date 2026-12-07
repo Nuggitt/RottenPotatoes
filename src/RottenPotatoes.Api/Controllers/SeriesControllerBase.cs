@@ -6,13 +6,16 @@ using RottenPotatoes.Api.Security;
 
 namespace RottenPotatoes.Api.Controllers;
 
+/// <summary>
+/// Endpoints for serier, skrevet én gang for alle databaser (samme opbygning som
+/// MoviesControllerBase). Hver database har en lille controller, der arver herfra.
+/// </summary>
 [ApiController]
-[Route("api/series")]
-public class SeriesController : ControllerBase
+public abstract class SeriesControllerBase : ControllerBase
 {
     private readonly ISeriesService _seriesService;
 
-    public SeriesController(ISeriesService seriesService)
+    protected SeriesControllerBase(ISeriesService seriesService)
     {
         _seriesService = seriesService;
     }
@@ -46,7 +49,7 @@ public class SeriesController : ControllerBase
         return Ok(series);
     }
 
-    /// <summary>Opretter en serie. Svarer 201 Created med en Location-header, der peger på GET /api/series/{id}.</summary>
+    /// <summary>Opretter en serie. Svarer 201 Created med en Location-header, der peger på GET .../series/{id}.</summary>
     [HttpPost]
     [Authorize(Roles = RoleNames.Admin)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -80,7 +83,7 @@ public class SeriesController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Sletter en serie. Seriens ratings og reviews slettes også (ON DELETE CASCADE).</summary>
+    /// <summary>Sletter en serie. Seriens ratings og reviews slettes også.</summary>
     [HttpDelete("{id}")]
     [Authorize(Roles = RoleNames.Admin)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

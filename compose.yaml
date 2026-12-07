@@ -32,13 +32,31 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Sæt MONGO_ROOT_USERNAME i .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Sæt MONGO_ROOT_PASSWORD i .env}
+    # Replica set med én node (rs0): MongoDB-transaktioner kræver et replica set, og MongoDB Atlas
+    # kører altid sådan. Med login slået til kræver et replica set en keyfile til intern
+    # godkendelse mellem noderne. Den laves ved hver start og forlader aldrig containeren.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        head -c 756 /dev/urandom | base64 -w 0 > /tmp/mongo-keyfile
+        chmod 400 /tmp/mongo-keyfile
+        chown mongodb:mongodb /tmp/mongo-keyfile
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/mongo-keyfile
     ports:
       - "127.0.0.1:${MONGO_HOST_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      # Starter replica settet første gang (rs.initiate) og er først healthy, når noden er PRIMARY
+      # og kan skrive. Medlemmet hedder mongo:27017, så andre containere kan nå det.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
+          --eval "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }
+          quit(db.hello().isWritablePrimary ? 0 : 1)"
       interval: 10s
       timeout: 10s
       retries: 6

@@ -20,6 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- MongoDB-dokumenterne (Mongo/) deles af API'et og migratoren, ligesom EF-entities. -->
+    <PackageReference Include="MongoDB.Driver" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Kræves af `make scaffold` (Data er både mål- og startup-projekt). Kommer ikke med i output. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23">
       <PrivateAssets>all</PrivateAssets>

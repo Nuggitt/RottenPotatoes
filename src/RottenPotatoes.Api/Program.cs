@@ -6,14 +6,24 @@ using Microsoft.OpenApi;
 using RottenPotatoes.Api.Interfaces;
 using RottenPotatoes.Api.Security;
 using RottenPotatoes.Api.Services;
+using RottenPotatoes.Api.Services.Mongo;
+using RottenPotatoes.Api.Services.MySql;
 using RottenPotatoes.Data.Context;
+using RottenPotatoes.Data.Mongo;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRottenPotatoesData(builder.Configuration.GetConnectionString("RottenPotatoes"), "RottenPotatoes");
+builder.Services.AddRottenPotatoesMongo(builder.Configuration.GetConnectionString("MongoDb"), builder.Configuration["MongoDb:DatabaseName"]);
 
-builder.Services.AddScoped<IMovieService, MovieService>();
-builder.Services.AddScoped<ISeriesService, SeriesService>();
+// Samme kontrakt, én implementering pr. database. Controllerne vælger med [FromKeyedServices]
+// (fx MongoMoviesController -> DatabaseNames.MongoDb -> MongoMovieService).
+builder.Services.AddKeyedScoped<IMovieService, MySqlMovieService>(DatabaseNames.MySql);
+builder.Services.AddKeyedScoped<IMovieService, MongoMovieService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<ISeriesService, MySqlSeriesService>(DatabaseNames.MySql);
+builder.Services.AddKeyedScoped<ISeriesService, MongoSeriesService>(DatabaseNames.MongoDb);
+builder.Services.AddScoped<MongoIdGenerator>();
+
 builder.Services.AddScoped<IRatingService, RatingService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 

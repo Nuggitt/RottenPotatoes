@@ -1,6 +1,6 @@
 using MongoDB.Bson.Serialization.Conventions;
 
-namespace RottenPotatoes.Migrator.Models.Mongo;
+namespace RottenPotatoes.Data.Mongo;
 
 public static class MongoConventions
 {

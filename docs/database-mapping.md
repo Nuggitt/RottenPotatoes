@@ -42,7 +42,8 @@ Views (afledte data, migreres normalt ikke): `MovieRatingOverview`, `SeriesRatin
 
 ## 2. MongoDB-collections
 
-Implementeret i `src/RottenPotatoes.Migrator` (`MongoMigrationService`, `Mappings/MongoMappings.cs`, `Models/Mongo/`).
+Migreringen er implementeret i `src/RottenPotatoes.Migrator` (`MongoMigrationService`, `Mappings/MongoMappings.cs`).
+Dokumentklasserne ligger i `src/RottenPotatoes.Data/Mongo/` og deles med API'et (`Services/Mongo/`).
 Id'er gemmes som int32, decimaler som Decimal128 og datoer som UTC.
 **Migreret** markerer de beslutninger, migratoren har taget. Er I uenige, så ret både migratoren og dette dokument.
 
@@ -116,6 +117,16 @@ Id'er gemmes som int32, decimaler som Decimal128 og datoer som UTC.
 | `activityType` | string | ActivityType |
 | `createdAt` | date | ActivityAt |
 | `archivedAt` | date | **Migreret:** UserActivityArchive.ArchivedAt for arkiverede, `null` for aktive (UserActivity) |
+
+### counters
+
+Oprettes ikke af migratoren, men af API'et første gang, det opretter en film eller serie (`MongoIdGenerator`).
+MongoDB har ingen AUTO_INCREMENT, og `_id` er MySQL's heltals-id, så nye dokumenter får id fra en tæller.
+
+| Dokumentfelt | Type | Indhold |
+|---|---|---|
+| `_id` | string | Collectionens navn, fx `movies` |
+| `value` | int | Senest uddelte id. Startes ved collectionens højeste `_id` og tælles op med `$inc` |
 
 **TODO:** Indexes ud over `_id` (fx `ratings.userId`, `ratings.target.id`, `movies.title`). Designet har kun `_id`-indexet.
 

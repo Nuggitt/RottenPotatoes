@@ -20,28 +20,28 @@ public class MovieDto
 
     public string? AgeRating { get; set; }
 
-    /// <summary>Beregnes af triggeren AI_Ratings_UpdateMovieAverage.</summary>
+    /// <summary>Gennemsnit af filmens ratings (0 hvis ingen ratings). Gemmes på filmen og kan ikke sættes af klienten.</summary>
     public decimal AverageRating { get; set; }
 
     public List<GenreDto> Genres { get; set; } = [];
 }
 
-/// <summary>Række fra GET /api/movies/top (resultatet af proceduren GetTopRatedMovies).</summary>
+/// <summary>Række fra GET /api/{database}/movies/top.</summary>
 public class TopRatedMovieDto
 {
     public uint MovieId { get; set; }
 
     public string Title { get; set; } = string.Empty;
 
-    /// <summary>Beregnes af functionen GetAverageMovieRating (via viewet MovieRatingOverview).</summary>
+    /// <summary>Gennemsnit af filmens ratings med to decimaler.</summary>
     public decimal AverageRating { get; set; }
 
     public long NumberOfRatings { get; set; }
 }
 
 /// <summary>
-/// Body til POST /api/movies. Kun de felter, brugeren må sætte: AverageRating (trigger),
-/// CreatedAt og UpdatedAt sætter MySQL selv. Grænserne matcher kolonnerne i Movies.
+/// Body til POST /api/{database}/movies. Kun de felter, brugeren må sætte: Id, AverageRating,
+/// CreatedAt og UpdatedAt sættes af systemet. Grænserne matcher kolonnerne i MySQL-tabellen Movies.
 /// </summary>
 public class CreateMovieDto
 {
@@ -64,7 +64,7 @@ public class CreateMovieDto
     public string? AgeRating { get; set; }
 }
 
-/// <summary>Body til PUT /api/movies/{id}. Samme felter som ved oprettelse (PUT erstatter hele filmen).</summary>
+/// <summary>Body til PUT /api/{database}/movies/{id}. Samme felter som ved oprettelse (PUT erstatter hele filmen).</summary>
 public class UpdateMovieDto : CreateMovieDto
 {
 }
