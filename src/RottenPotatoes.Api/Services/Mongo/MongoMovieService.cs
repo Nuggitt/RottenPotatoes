@@ -184,7 +184,7 @@ public class MongoMovieService : IMovieService
 
         var movie = new MovieDocument
         {
-            Id = await _idGenerator.NextIdAsync(MongoCollections.Movies, cancellationToken),
+            Id = await _idGenerator.NextIdAsync(MongoCounter.Movies, cancellationToken),
             Title = dto.Title,
             Duration = dto.Duration,
             ReleaseDate = MongoDates.ToDateTime(dto.ReleaseDate),

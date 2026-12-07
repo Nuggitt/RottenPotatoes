@@ -142,7 +142,7 @@ public class MongoSeriesService : ISeriesService
 
         var series = new SeriesDocument
         {
-            Id = await _idGenerator.NextIdAsync(MongoCollections.Series, cancellationToken),
+            Id = await _idGenerator.NextIdAsync(MongoCounter.Series, cancellationToken),
             Title = dto.Title,
             ReleaseDate = MongoDates.ToDateTime(dto.ReleaseDate),
             Resume = dto.Resume,

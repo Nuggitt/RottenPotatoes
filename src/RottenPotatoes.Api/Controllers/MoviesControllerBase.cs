@@ -22,10 +22,12 @@ public abstract class MoviesControllerBase : ControllerBase
         _movieService = movieService;
     }
 
-    // GET er åbent for alle. POST, PUT og DELETE kræver rollen Admin (401 uden token, 403 med forkert rolle).
+    // GET er åbent for alle ([AllowAnonymous] tilsidesætter databasens policy). POST, PUT og DELETE
+    // kræver rollen Admin og et token fra samme database (401 uden token, 403 med forkert rolle/database).
 
     /// <summary>Henter film med pagination, filtrering og sortering.</summary>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<MovieDto>>> GetMovies([FromQuery] MovieQuery query, CancellationToken cancellationToken)
@@ -37,6 +39,7 @@ public abstract class MoviesControllerBase : ControllerBase
 
     /// <summary>Henter de bedst ratede film. Film uden ratings er ikke med.</summary>
     [HttpGet("top")]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<List<TopRatedMovieDto>>> GetTopRatedMovies([FromQuery, Range(1, 100)] int limit = 10, CancellationToken cancellationToken = default)
@@ -48,6 +51,7 @@ public abstract class MoviesControllerBase : ControllerBase
 
     /// <summary>Henter én film ud fra id.</summary>
     [HttpGet("{id}")]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MovieDto>> GetMovie(uint id, CancellationToken cancellationToken)

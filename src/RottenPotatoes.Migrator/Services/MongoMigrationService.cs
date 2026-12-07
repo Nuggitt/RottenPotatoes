@@ -35,12 +35,45 @@ public class MongoMigrationService : IMongoMigrationService
         Console.WriteLine($"MongoDB: migrerer til databasen '{_database.DatabaseNamespace.DatabaseName}' ...");
 
         await EnsureCollectionsAreEmptyAsync(cancellationToken);
+        await CreateUniqueIndexesAsync(cancellationToken);
 
         await MigrateUsersAsync(cancellationToken);
         await MigrateMoviesAsync(cancellationToken);
         await MigrateSeriesAsync(cancellationToken);
         await MigrateRatingsAsync(cancellationToken);
         await MigrateUserActivitiesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// MySQL's UNIQUE-nøgler som unikke indexes, oprettet før data (som constraints i Neo4j-migreringen),
+    /// så MongoDB håndhæver de samme regler, når API'et skriver:
+    ///   UQ_Users_Username / UQ_Users_Email -> users.username / users.email, med samme kollation som
+    ///     MySQL (store/små bogstaver og accenter ignoreres).
+    ///   UQ_Ratings_User_Movie / UQ_Ratings_User_Series -> ratings { userId, target.type, target.id }.
+    ///   UQ_Reviews_RatingId behøver intet index: reviewet er ét indlejret felt på ratingen.
+    /// </summary>
+    private async Task CreateUniqueIndexesAsync(CancellationToken cancellationToken)
+    {
+        var unique = new CreateIndexOptions { Unique = true, Collation = MongoCollations.CaseAndAccentInsensitive };
+
+        var users = _database.GetCollection<UserDocument>(MongoCollections.Users);
+        await users.Indexes.CreateManyAsync(
+        [
+            new CreateIndexModel<UserDocument>(Builders<UserDocument>.IndexKeys.Ascending(u => u.Username), unique),
+            new CreateIndexModel<UserDocument>(Builders<UserDocument>.IndexKeys.Ascending(u => u.Email), unique),
+        ], cancellationToken);
+
+        var ratings = _database.GetCollection<RatingDocument>(MongoCollections.Ratings);
+        await ratings.Indexes.CreateOneAsync(
+            new CreateIndexModel<RatingDocument>(
+                Builders<RatingDocument>.IndexKeys
+                    .Ascending(r => r.UserId)
+                    .Ascending(r => r.Target.Type)
+                    .Ascending(r => r.Target.Id),
+                new CreateIndexOptions { Unique = true }),
+            cancellationToken: cancellationToken);
+
+        Console.WriteLine("  unikke indexes: users.username, users.email, ratings { userId, target }");
     }
 
     private async Task EnsureCollectionsAreEmptyAsync(CancellationToken cancellationToken)

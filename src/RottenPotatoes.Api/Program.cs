@@ -22,10 +22,12 @@ builder.Services.AddKeyedScoped<IMovieService, MySqlMovieService>(DatabaseNames.
 builder.Services.AddKeyedScoped<IMovieService, MongoMovieService>(DatabaseNames.MongoDb);
 builder.Services.AddKeyedScoped<ISeriesService, MySqlSeriesService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<ISeriesService, MongoSeriesService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<IRatingService, MySqlRatingService>(DatabaseNames.MySql);
+builder.Services.AddKeyedScoped<IRatingService, MongoRatingService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.MySql);
+builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
 builder.Services.AddScoped<MongoIdGenerator>();
-
-builder.Services.AddScoped<IRatingService, RatingService>();
-builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<JwtTokenService>();
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
 var jwt = jwtSection.Get<JwtSettings>() ?? new JwtSettings();
@@ -55,7 +57,13 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+// Én policy pr. database: et token gælder kun for den database, brugeren loggede ind i
+// ("db"-claimet, se JwtTokenService). Policyen sættes på hver databases controllere.
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(DatabaseNames.MySql, policy => policy.RequireClaim(JwtTokenService.DatabaseClaim, DatabaseNames.MySql));
+    options.AddPolicy(DatabaseNames.MongoDb, policy => policy.RequireClaim(JwtTokenService.DatabaseClaim, DatabaseNames.MongoDb));
+});
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -66,7 +74,7 @@ builder.Services.AddSwaggerGen(options =>
         Type = SecuritySchemeType.Http,
         Scheme = "bearer",
         BearerFormat = "JWT",
-        Description = "Indsæt JWT'en fra POST /api/auth/login (uden 'Bearer ').",
+        Description = "Indsæt JWT'en fra POST /api/{database}/auth/login (uden 'Bearer '). Tokenet virker kun på samme databases endpoints.",
     });
     options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
     {

@@ -8,16 +8,17 @@ using RottenPotatoes.Api.Services;
 namespace RottenPotatoes.Api.Controllers;
 
 /// <summary>
-/// Ratings og reviews i MySQL. Kræver login (User eller Admin); brugeren tages fra tokenet.
+/// Ratings og reviews, skrevet én gang for alle databaser. Kræver login (User eller Admin);
+/// brugeren tages fra tokenet. Hver database har en lille controller, der arver herfra og sætter
+/// route (api/mysql eller api/mongodb) og IRatingService.
 /// </summary>
 [ApiController]
 [Authorize]
-[Route("api/mysql")]
-public class RatingsController : ControllerBase
+public abstract class RatingsControllerBase : ControllerBase
 {
     private readonly IRatingService _ratingService;
 
-    public RatingsController(IRatingService ratingService)
+    protected RatingsControllerBase(IRatingService ratingService)
     {
         _ratingService = ratingService;
     }

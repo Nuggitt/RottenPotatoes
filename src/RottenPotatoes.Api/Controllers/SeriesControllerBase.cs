@@ -20,10 +20,12 @@ public abstract class SeriesControllerBase : ControllerBase
         _seriesService = seriesService;
     }
 
-    // GET er åbent for alle. POST, PUT og DELETE kræver rollen Admin (401 uden token, 403 med forkert rolle).
+    // GET er åbent for alle ([AllowAnonymous] tilsidesætter databasens policy). POST, PUT og DELETE
+    // kræver rollen Admin og et token fra samme database (401 uden token, 403 med forkert rolle/database).
 
     /// <summary>Henter serier med pagination, filtrering og sortering.</summary>
     [HttpGet]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<SeriesDto>>> GetSeries([FromQuery] SeriesQuery query, CancellationToken cancellationToken)
@@ -35,6 +37,7 @@ public abstract class SeriesControllerBase : ControllerBase
 
     /// <summary>Henter én serie ud fra id.</summary>
     [HttpGet("{id}")]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SeriesDto>> GetSeriesById(uint id, CancellationToken cancellationToken)

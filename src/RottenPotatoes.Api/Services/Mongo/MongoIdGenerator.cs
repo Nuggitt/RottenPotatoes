@@ -7,8 +7,10 @@ namespace RottenPotatoes.Api.Services.Mongo;
 /// <summary>
 /// Nye heltals-id'er til MongoDB-dokumenter. MongoDB har ingen AUTO_INCREMENT, og vores _id er
 /// MySQL's id i stedet for et ObjectId, så referencerne fra migreringen (fx ratings.target.id)
-/// bevares. Hver collection har sin tæller i collectionen "counters" (<see cref="CounterDocument"/>).
-/// $inc er atomisk, så to samtidige oprettelser aldrig får samme id.
+/// bevares. Hver slags id har sin tæller i collectionen "counters" (<see cref="CounterDocument"/>).
+/// $inc er atomisk, så to samtidige oprettelser aldrig får samme id. Tællerne er ikke med i
+/// transaktioner: et id, der blev uddelt i en transaktion, som fejlede, bruges ikke igen
+/// (som AUTO_INCREMENT i MySQL).
 /// </summary>
 public class MongoIdGenerator
 {
@@ -22,51 +24,66 @@ public class MongoIdGenerator
     }
 
     /// <summary>
-    /// Næste ledige id i collectionen. Første gang efter migreringen findes tælleren ikke, så den
-    /// startes ved det højeste _id i collectionen. $max ændrer kun tælleren, hvis den nye værdi er
-    /// større, så to samtidige første kald kan ikke sætte den tilbage.
+    /// Næste ledige id. Første gang efter migreringen findes tælleren ikke, så den startes ved det
+    /// højeste eksisterende id. $max ændrer kun tælleren, hvis den nye værdi er større, så to
+    /// samtidige første kald kan ikke sætte den tilbage.
     /// </summary>
-    public async Task<int> NextIdAsync(string collectionName, CancellationToken cancellationToken = default)
+    public async Task<int> NextIdAsync(MongoCounter counter, CancellationToken cancellationToken = default)
     {
-        var id = await IncrementAsync(collectionName, cancellationToken);
+        var id = await IncrementAsync(counter, cancellationToken);
 
         if (id is not null)
         {
             return id.Value;
         }
 
-        var highestId = await GetHighestIdAsync(collectionName, cancellationToken);
+        var highestId = await GetHighestIdAsync(counter, cancellationToken);
 
         await _counters.UpdateOneAsync(
-            c => c.Id == collectionName,
+            c => c.Id == counter.Name,
             Builders<CounterDocument>.Update.Max(c => c.Value, highestId),
             new UpdateOptions { IsUpsert = true },
             cancellationToken);
 
-        return (await IncrementAsync(collectionName, cancellationToken))!.Value;
+        return (await IncrementAsync(counter, cancellationToken))!.Value;
     }
 
     /// <summary>Tæller én op og returnerer den nye værdi, eller null, hvis tælleren ikke findes endnu.</summary>
-    private async Task<int?> IncrementAsync(string collectionName, CancellationToken cancellationToken)
+    private async Task<int?> IncrementAsync(MongoCounter counter, CancellationToken cancellationToken)
     {
-        var counter = await _counters.FindOneAndUpdateAsync(
-            c => c.Id == collectionName,
+        var result = await _counters.FindOneAndUpdateAsync(
+            c => c.Id == counter.Name,
             Builders<CounterDocument>.Update.Inc(c => c.Value, 1),
             new FindOneAndUpdateOptions<CounterDocument> { ReturnDocument = ReturnDocument.After },
             cancellationToken);
 
-        return counter?.Value;
+        return result?.Value;
     }
 
-    /// <summary>Højeste _id i collectionen (0, hvis den er tom). Bruger det automatiske index på _id.</summary>
-    private async Task<int> GetHighestIdAsync(string collectionName, CancellationToken cancellationToken)
+    /// <summary>
+    /// Højeste id i feltet (0, hvis der ingen er). For _id bruges det automatiske index; for
+    /// review.id gennemløbes ratings én gang, første gang et review oprettes.
+    /// </summary>
+    private async Task<int> GetHighestIdAsync(MongoCounter counter, CancellationToken cancellationToken)
     {
-        var highest = await _database.GetCollection<BsonDocument>(collectionName)
-            .Find(FilterDefinition<BsonDocument>.Empty)
-            .Sort(Builders<BsonDocument>.Sort.Descending("_id"))
-            .Project(Builders<BsonDocument>.Projection.Include("_id"))
+        var highest = await _database.GetCollection<BsonDocument>(counter.CollectionName)
+            .Find(Builders<BsonDocument>.Filter.Exists(counter.IdField))
+            .Sort(Builders<BsonDocument>.Sort.Descending(counter.IdField))
+            .Project(Builders<BsonDocument>.Projection.Include(counter.IdField))
             .FirstOrDefaultAsync(cancellationToken);
 
-        return highest?["_id"].AsInt32 ?? 0;
+        if (highest is null)
+        {
+            return 0;
+        }
+
+        // Følg stien, fx "review.id" -> highest["review"]["id"].
+        BsonValue value = highest;
+        foreach (var part in counter.IdField.Split('.'))
+        {
+            value = value[part];
+        }
+
+        return value.AsInt32;
     }
 }

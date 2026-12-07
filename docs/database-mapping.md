@@ -120,15 +120,26 @@ Id'er gemmes som int32, decimaler som Decimal128 og datoer som UTC.
 
 ### counters
 
-Oprettes ikke af migratoren, men af API'et første gang, det opretter en film eller serie (`MongoIdGenerator`).
+Oprettes ikke af migratoren, men af API'et første gang, det opretter et dokument af den slags (`MongoIdGenerator`, `MongoCounter`).
 MongoDB har ingen AUTO_INCREMENT, og `_id` er MySQL's heltals-id, så nye dokumenter får id fra en tæller.
 
 | Dokumentfelt | Type | Indhold |
 |---|---|---|
-| `_id` | string | Collectionens navn, fx `movies` |
-| `value` | int | Senest uddelte id. Startes ved collectionens højeste `_id` og tælles op med `$inc` |
+| `_id` | string | Tællerens navn: `users`, `movies`, `series`, `ratings`, `reviews` eller `userActivities` |
+| `value` | int | Senest uddelte id. Startes ved det højeste eksisterende id (`reviews`: højeste `ratings.review.id`) og tælles op med `$inc` |
 
-**TODO:** Indexes ud over `_id` (fx `ratings.userId`, `ratings.target.id`, `movies.title`). Designet har kun `_id`-indexet.
+### Indexes
+
+Migratoren opretter de unikke indexes, før data indsættes (som constraints i Neo4j):
+
+| Index | Svarer til i MySQL |
+|---|---|
+| `users.username` (unik, kollation `en`/strength 1) | `UQ_Users_Username` (utf8mb4_0900_ai_ci) |
+| `users.email` (unik, kollation `en`/strength 1) | `UQ_Users_Email` |
+| `ratings { userId, target.type, target.id }` (unik) | `UQ_Ratings_User_Movie`, `UQ_Ratings_User_Series` |
+| – (reviewet er ét indlejret felt pr. rating) | `UQ_Reviews_RatingId` |
+
+**TODO:** Indexes til queries (fx `ratings.target`, `movies.title`, `movies.genres.id`).
 
 ---
 

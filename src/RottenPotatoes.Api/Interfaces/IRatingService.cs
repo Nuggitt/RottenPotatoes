@@ -4,9 +4,8 @@ using RottenPotatoes.Api.Services;
 namespace RottenPotatoes.Api.Interfaces;
 
 /// <summary>
-/// Ratings og reviews fra den indloggede bruger. Ratings oprettes med de stored procedures
-/// AddMovieRating/AddSeriesRating i en transaktion, der også gemmer et eventuelt review.
-/// Databasens triggers opdaterer Movies.AverageRating og logger "Rating"/"Review" i UserActivity.
+/// Ratings og reviews fra den indloggede bruger. Fælles kontrakt for MySqlRatingService og
+/// MongoRatingService. En rating og et eventuelt review gemmes altid sammen eller slet ikke.
 /// </summary>
 public interface IRatingService
 {

@@ -1,28 +1,24 @@
-using System.Security.Claims;
-using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Tokens;
 using RottenPotatoes.Api.DTOs;
 using RottenPotatoes.Api.Interfaces;
 using RottenPotatoes.Api.Security;
 using RottenPotatoes.Data.Context;
 using RottenPotatoes.Data.Entities;
 
-namespace RottenPotatoes.Api.Services;
+namespace RottenPotatoes.Api.Services.MySql;
 
-public class AuthService : IAuthService
+/// <summary>Registrering, login og logout mod tabellen Users i MySQL.</summary>
+public class MySqlAuthService : IAuthService
 {
     private readonly RottenPotatoesDbContext _context;
-    private readonly JwtSettings _jwt;
+    private readonly JwtTokenService _tokens;
     private readonly PasswordHasher<User> _passwordHasher = new();
 
-    public AuthService(RottenPotatoesDbContext context, IOptions<JwtSettings> jwt)
+    public MySqlAuthService(RottenPotatoesDbContext context, JwtTokenService tokens)
     {
         _context = context;
-        _jwt = jwt.Value;
+        _tokens = tokens;
     }
 
     /// <summary>
@@ -78,14 +74,7 @@ public class AuthService : IAuthService
         _context.UserActivities.Add(new UserActivity { UserId = user.Id, ActivityType = "Login" });
         await _context.SaveChangesAsync(cancellationToken);
 
-        var expiresAt = DateTime.UtcNow.AddMinutes(_jwt.ExpiresMinutes);
-        return new AuthResponse
-        {
-            Token = CreateToken(user, expiresAt),
-            ExpiresAt = expiresAt,
-            Username = user.Username,
-            Role = user.Role.Name,
-        };
+        return _tokens.CreateAuthResponse(user.Id, user.Username, user.Role.Name, DatabaseNames.MySql);
     }
 
     /// <summary>Logger "Logout" i UserActivity. Tokenet kan ikke trækkes tilbage; klienten smider det selv væk.</summary>
@@ -114,30 +103,5 @@ public class AuthService : IAuthService
         {
             return false;
         }
-    }
-
-    /// <summary>
-    /// Signeret JWT med brugerens id, navn og rolle. Rollen er en kopi fra databasen på
-    /// login-tidspunktet; [Authorize(Roles = ...)] læser den fra "role"-claimet.
-    /// </summary>
-    private string CreateToken(User user, DateTime expiresAt)
-    {
-        var claims = new[]
-        {
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new Claim(JwtRegisteredClaimNames.UniqueName, user.Username),
-            new Claim("role", user.Role.Name),
-        };
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Key));
-
-        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(claims),
-            Issuer = _jwt.Issuer,
-            Audience = _jwt.Audience,
-            Expires = expiresAt,
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
-        });
     }
 }

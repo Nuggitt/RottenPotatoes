@@ -6,19 +6,24 @@ using RottenPotatoes.Api.Security;
 
 namespace RottenPotatoes.Api.Controllers;
 
+/// <summary>
+/// Login-endpoints, skrevet én gang for alle databaser. Hver database har sine egne brugere og
+/// en lille controller, der arver herfra (api/mysql/auth og api/mongodb/auth). Et token virker
+/// kun på endpoints for den database, det blev udstedt af (se JwtTokenService.DatabaseClaim).
+/// </summary>
 [ApiController]
-[Route("api/auth")]
-public class AuthController : ControllerBase
+public abstract class AuthControllerBase : ControllerBase
 {
     private readonly IAuthService _authService;
 
-    public AuthController(IAuthService authService)
+    protected AuthControllerBase(IAuthService authService)
     {
         _authService = authService;
     }
 
     /// <summary>Opretter en ny bruger med rollen User.</summary>
     [HttpPost("register")]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -36,6 +41,7 @@ public class AuthController : ControllerBase
 
     /// <summary>Logger ind og returnerer en JWT. Brug den i Swagger via "Authorize".</summary>
     [HttpPost("login")]
+    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
@@ -51,10 +57,10 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>Logger "Logout". Klienten skal selv smide tokenet væk (JWT kan ikke trækkes tilbage).</summary>
-    [Authorize]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
         await _authService.LogoutAsync(User.GetUserId(), cancellationToken);
@@ -63,10 +69,10 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>Den indloggede bruger (praktisk til at se, hvem tokenet tilhører).</summary>
-    [Authorize]
     [HttpGet("me")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<UserDto>> Me(CancellationToken cancellationToken)
     {
         var user = await _authService.GetUserAsync(User.GetUserId(), cancellationToken);

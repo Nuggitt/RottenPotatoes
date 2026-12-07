@@ -167,10 +167,10 @@ Porten på din maskine ændres med `API_HOST_PORT` i `.env`, fx `API_HOST_PORT=5
 
 Hver database har sit eget sæt endpoints. Controllerne og DTO'erne er fælles. Kun servicen bag skifter:
 
-| Endpoints | Service | Database |
+| Endpoints | Services | Database |
 |---|---|---|
-| `/api/mysql/movies`, `/api/mysql/series` | `MySqlMovieService`, `MySqlSeriesService` (EF Core) | MySQL |
-| `/api/mongodb/movies`, `/api/mongodb/series` | `MongoMovieService`, `MongoSeriesService` (MongoDB.Driver) | MongoDB |
+| `/api/mysql/...` (auth, movies, series, ratings) | `MySqlAuthService`, `MySqlMovieService`, `MySqlSeriesService`, `MySqlRatingService` (EF Core) | MySQL |
+| `/api/mongodb/...` (auth, movies, series, ratings) | `MongoAuthService`, `MongoMovieService`, `MongoSeriesService`, `MongoRatingService` (MongoDB.Driver) | MongoDB |
 
 ```text
 MongoMoviesController ─┐
@@ -178,8 +178,8 @@ MySqlMoviesController ─┴─> MoviesControllerBase ─> IMovieService ─┬�
                                                                     └─> MongoMovieService ─> MongoDB
 ```
 
-`MySqlMoviesController` og `MongoMoviesController` arver al logik fra `MoviesControllerBase` og vælger kun route og service (`[FromKeyedServices]`, registreret i `Program.cs`).
-MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Ratings, reviews og login bruger indtil videre kun MySQL.
+`MySqlMoviesController` og `MongoMoviesController` arver al logik fra `MoviesControllerBase` og vælger kun route og service (`[FromKeyedServices]`, registreret i `Program.cs`). Auth, series og ratings er bygget på samme måde.
+MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Migratoren opretter også de unikke indexes på `users.username`, `users.email` og `ratings { userId, target }`. Er MongoDB migreret før dette, så migrér igen (afsnit 9).
 
 MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræver det. Fx slettes en film og dens ratings i én transaktion.
 `compose.yaml` starter replica settet selv. Det virker også med en eksisterende `mongo-data`-volume.
@@ -193,21 +193,23 @@ MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræ
 | `Admin` | + oprette, rette og slette film og serier |
 
 Admin til udvikling (oprettes af `02_roles.sql`): brugernavn **`admin`**, password **`RottenAdmin123`**. Passwordet er fælles og står som hash i Git, så det skal skiftes, før systemet kommer i drift.
-De 20.000 testbrugere fra dumpet kan ikke logge ind (de har intet rigtigt password). Opret en almindelig bruger med `POST /api/auth/register`.
+De 20.000 testbrugere fra dumpet kan ikke logge ind (de har intet rigtigt password). Opret en almindelig bruger med `POST /api/{mysql,mongodb}/auth/register`.
+
+Hver database har sine egne brugere, og et token virker kun på den database, det blev udstedt af (claimet `db`). Et token fra `/api/mysql/auth/login` giver derfor **403** på `/api/mongodb/...` og omvendt, fordi samme id kan være to forskellige brugere. Migrerede brugere, fx `admin`, kan logge ind i begge med samme password.
 
 Sådan tester du i Swagger:
-1. `POST /api/auth/login` med `{"username": "admin", "password": "RottenAdmin123"}` → kopiér `token` fra svaret.
+1. `POST /api/mongodb/auth/login` (eller `/api/mysql/auth/login`) med `{"username": "admin", "password": "RottenAdmin123"}` → kopiér `token` fra svaret.
 2. Klik **Authorize** øverst til højre, indsæt tokenet og klik *Authorize*.
-3. Nu sendes tokenet med alle kald. Uden token giver beskyttede endpoints **401**, med forkert rolle **403**.
+3. Nu sendes tokenet med alle kald. Uden token giver beskyttede endpoints **401**, med forkert rolle eller database **403**.
 
-| Endpoint | Kræver |
+| Endpoint (`{db}` = `mysql` eller `mongodb`) | Kræver |
 |---|---|
-| `POST /api/auth/register`, `POST /api/auth/login` | – |
-| `GET /api/auth/me`, `POST /api/auth/logout` | Login |
-| `POST /api/mysql/movies/{id}/ratings`, `POST /api/mysql/series/{id}/ratings`, `POST /api/mysql/ratings/{id}/review` | Login (review kun på egen rating) |
-| `POST`/`PUT`/`DELETE` på `/api/{mysql,mongodb}/movies` og `/api/{mysql,mongodb}/series` | `Admin` |
+| `POST /api/{db}/auth/register`, `POST /api/{db}/auth/login` | – |
+| `GET /api/{db}/auth/me`, `POST /api/{db}/auth/logout` | Login i samme database |
+| `POST /api/{db}/movies/{id}/ratings`, `POST /api/{db}/series/{id}/ratings`, `POST /api/{db}/ratings/{id}/review` | Login i samme database (review kun på egen rating) |
+| `POST`/`PUT`/`DELETE` på `/api/{db}/movies` og `/api/{db}/series` | `Admin` i samme database |
 
-Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Logout logges i `UserActivity`; klienten smider selv tokenet væk.
+Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Login og logout logges i `UserActivity` (MySQL) eller `userActivities` (MongoDB); klienten smider selv tokenet væk.
 
 ## 9. Kør migratoren
 
