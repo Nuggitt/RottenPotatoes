@@ -32,6 +32,11 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Sæt MONGO_ROOT_USERNAME i .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Sæt MONGO_ROOT_PASSWORD i .env}
+      MONGO_DATABASE: ${MONGO_DATABASE:-RottenPotatoes}
+      RP_MONGO_API_PASSWORD: ${RP_MONGO_API_PASSWORD:-}
+      RP_MONGO_MIGRATOR_PASSWORD: ${RP_MONGO_MIGRATOR_PASSWORD:-}
+      RP_MONGO_READER_PASSWORD: ${RP_MONGO_READER_PASSWORD:-}
+      RP_MONGO_CATALOG_READER_PASSWORD: ${RP_MONGO_CATALOG_READER_PASSWORD:-}
     # Replica set med én node (rs0): MongoDB-transaktioner kræver et replica set, og MongoDB Atlas
     # kører altid sådan. Med login slået til kræver et replica set en keyfile til intern
     # godkendelse mellem noderne. Den laves ved hver start og forlader aldrig containeren.
@@ -48,6 +53,7 @@ services:
     volumes:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
+      - ./database/mongodb/security:/opt/rotten-potatoes/mongodb-security:ro
     healthcheck:
       # Starter replica settet første gang (rs.initiate) og er først healthy, når noden er PRIMARY
       # og kan skrive. Medlemmet hedder mongo:27017, så andre containere kan nå det.
@@ -82,7 +88,8 @@ services:
       start_interval: 2s
 
   # Udviklingscontainer. Startes af Makefile (`make <target>` på værten).
-  dev:
+  dev: &dev
+    image: "${COMPOSE_PROJECT_NAME}-dev"
     build:
       context: .
       dockerfile: Dockerfile.dev
@@ -92,7 +99,7 @@ services:
     volumes:
       - .:/workspace
       - nuget-cache:/home/dev/.nuget/packages
-    environment:
+    environment: &dev-environment
       RP_DEV_CONTAINER: "1"
       ASPNETCORE_ENVIRONMENT: Development
       DOTNET_ENVIRONMENT: Development
@@ -111,7 +118,6 @@ services:
       ConnectionStrings__RottenPotatoesMigrator: "Server=mysql;Port=3306;Database=rotten_potatoes;User ID=rp_migrator;Password=${RP_MIGRATOR_PASSWORD}"
       # Kun til make scaffold (læser skemaet som udviklingsbrugeren)
       SCAFFOLD_CONNECTION_STRING: "Server=mysql;Port=3306;Database=rotten_potatoes;User ID=${MYSQL_USER};Password=${MYSQL_PASSWORD}"
-      ConnectionStrings__MongoDb: "mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/?authSource=admin"
       # Hemmelig nøgle til at signere JWT'er (mindst 32 tegn)
       Jwt__Key: ${JWT_SECRET:?Sæt JWT_SECRET i .env (se .env.example)}
       MongoDb__DatabaseName: ${MONGO_DATABASE:-RottenPotatoes}
@@ -119,9 +125,21 @@ services:
       Neo4j__Username: neo4j
       Neo4j__Password: ${NEO4J_PASSWORD}
       Neo4j__Database: neo4j
+
+  api:
+    <<: *dev
+    environment:
+      <<: *dev-environment
+      ConnectionStrings__MongoDb: "mongodb://rp_mongo_api:${RP_MONGO_API_PASSWORD:?Sæt RP_MONGO_API_PASSWORD i .env}@mongo:27017/${MONGO_DATABASE:-RottenPotatoes}"
     ports:
       # Publiceres kun af `make api` (docker compose run --service-ports)
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"
+
+  migrator:
+    <<: *dev
+    environment:
+      <<: *dev-environment
+      ConnectionStrings__MongoDb: "mongodb://rp_mongo_migrator:${RP_MONGO_MIGRATOR_PASSWORD:?Sæt RP_MONGO_MIGRATOR_PASSWORD i .env}@mongo:27017/${MONGO_DATABASE:-RottenPotatoes}"
 
 volumes:
   mysql-data:

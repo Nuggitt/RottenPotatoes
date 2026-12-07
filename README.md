@@ -66,7 +66,7 @@ cp .env.example .env
 
 Skift passwords i `.env`. Filen er git-ignoreret og må aldrig committes.
 
-Har du en `.env` fra tidligere, så sammenlign med `.env.example` og tilføj de linjer, der mangler: `RP_API_PASSWORD`, `RP_MIGRATOR_PASSWORD`, `RP_BACKUP_PASSWORD` og `JWT_SECRET`. Ellers stopper `make` med en besked som "Sæt JWT_SECRET i .env".
+Har du en `.env` fra tidligere, så tilføj manglende variabler fra `.env.example` uden at ændre eksisterende passwords. MongoDB kræver nu `RP_MONGO_API_PASSWORD`, `RP_MONGO_MIGRATOR_PASSWORD`, `RP_MONGO_READER_PASSWORD` og `RP_MONGO_CATALOG_READER_PASSWORD`.
 
 - **Linux:** sæt `DEV_UID`/`DEV_GID` til outputtet af `id -u` og `id -g`, så filer i projektmappen ejes af dig. Med rootless Docker eller Podman sættes begge til `0`.
 - **Porte:** databaserne bindes kun til `127.0.0.1`. Er en port optaget, fx af en anden Neo4j-container på 7474/7687, så skift den i `.env`.
@@ -75,8 +75,9 @@ Har du en `.env` fra tidligere, så sammenlign med `.env.example` og tilføj de 
 
 ```bash
 make up
-make db-status
 ```
+
+Opret brugere til både MySQL og MongoDB med `make db-users` efter MySQL-importen i næste afsnit.
 
 | Service | Fra værten | Fra containere |
 |---|---|---|
@@ -113,7 +114,7 @@ make db-import DUMP=database/mysql/init/rotten_potatoes_full_dump.sql CONFIRM=ye
 Kør disse efter hver import eller nulstilling. De kan køres igen uden at ændre data:
 
 ```bash
-make db-users                                                            # MySQL-brugere med mindst mulige rettigheder
+make db-users                                                         # MySQL- og MongoDB-brugere med mindst mulige rettigheder
 make db-apply FILE=database/mysql/changes/01_user_activity_triggers.sql  # ændringsscripts i nummerorden
 make db-apply FILE=database/mysql/changes/02_roles.sql
 make db-apply FILE=database/mysql/changes/03_archive_event_transaction.sql
@@ -250,6 +251,8 @@ Hele collectionen kan køres i Collection Runner, og den kan køres flere gange 
 
 ## 9. Kør migratoren
 
+Kør `make db-users` efter opsætningen i afsnit 5, hvis databasebrugerne ikke er oprettet endnu. Brugerne kan også oprettes på eksisterende databaser uden ny migrering.
+
 ```bash
 make migrator
 ```
@@ -283,7 +286,7 @@ make up
 
 Mapping og designbeslutninger: `docs/database-mapping.md`. Se resultatet:
 
-- **MongoDB Compass:** `mongodb://rp_admin:skift_mig_mongo@localhost:27017/?authSource=admin&directConnection=true`, databasen `RottenPotatoes`. `directConnection=true` er nødvendig, fordi replica settets medlem hedder `mongo:27017`, som kun kendes inde i Docker-netværket
+- **MongoDB Compass:** brug fx `mongodb://rp_mongo_catalog_reader@localhost:27017/RottenPotatoes?directConnection=true` og angiv kontoens password fra `.env`. Brug jeres databasenavn, hvis I har ændret `MONGO_DATABASE`. `directConnection=true` er nødvendig, fordi replica settets medlem hedder `mongo:27017`, som kun kendes inde i Docker-netværket.
 - **Neo4j Browser:** http://localhost:7474 (bruger `neo4j`, password `NEO4J_PASSWORD` fra `.env`). Eksempel-queries ligger i `database/neo4j/design/example-queries.cypher`
 
 ## 10. Stop containerne
@@ -323,6 +326,29 @@ Der er bevidst ingen make-kommando, som sletter volumes. Brug kun `docker compos
 
   Selv hvis en SQL injection slap igennem, ville MySQL afvise fx `DROP TABLE` fra API'et.
 
+### MongoDB-brugere
+
+`make db-users` opretter eller opdaterer konti og roller i både MySQL og MongoDB. For MongoDB bruger kommandoen root til at opsætte kontiene på `MONGO_DATABASE`. Ved passwordskift: opdatér `.env`, kør `make up`, og kør derefter `make db-users`. Brug `make mysql-users` eller `make mongo-users`, hvis du kun vil opdatere én database. Applikationsdata ændres ikke. Databasekontiene er adskilt fra API-login og rollerne `User` og `Admin`.
+
+| Konto | Rettigheder |
+|---|---|
+| `MONGO_ROOT_USERNAME` | Fuld administration. Bruges til opsætning og ikke af API eller migrator. |
+| `rp_mongo_api` | Læser og skriver kun de collections, API'et bruger, med særskilte rettigheder pr. collection. Kan læse film-rating-viewet, men ikke ændre indekser, views eller databasebrugere. |
+| `rp_mongo_migrator` | Læser måldatabasen for at kontrollere, at den er tom, indsætter migrerede dokumenter og opretter indekser og views. Må ikke slette data. |
+| `rp_mongo_reader` | Læseadgang til hele databasen, inklusive `users`. |
+| `rp_mongo_catalog_reader` | Læser film, serier og rating-views. Kan ikke læse `users`, `ratings` eller `userActivities`. |
+
+Prøv efter migrering med kataloglæserens password:
+
+```bash
+mongosh "mongodb://rp_mongo_catalog_reader@localhost:27017/RottenPotatoes?directConnection=true" --password
+```
+
+`db.movies.findOne()` skal lykkes; `db.users.findOne()` skal afvises med `Unauthorized`.
+Sæt database og port i URI'en, hvis de afviger fra standarden. API og migrator får hver deres
+`ConnectionStrings__MongoDb` fra deres respektive Compose-services. På Atlas oprettes
+konti og roller separat i Atlas; `make db-users` sætter MongoDB-brugerne op i lokal Compose.
+
 ## 13. Backup af MySQL
 
 Fuld backup (tabeller, data, views, triggers, procedures, functions og events) til `backups/` (git-ignoreret), taget som `rp_backup`:
@@ -347,7 +373,8 @@ make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 | `make restore` / `make build` / `make clean` | Restore, byg, ryd op |
 | `make db-status` | Tjek databaseforbindelser og -brugere |
 | `make db-import DUMP=<fil> [CONFIRM=yes]` | Importér MySQL-dump eller gendan backup |
-| `make db-users` | Opret/opdatér MySQL-brugere fra `.env` |
+| `make db-users` | Opret/opdatér MySQL- og MongoDB-brugere fra `.env` |
+| `make mysql-users` / `make mongo-users` | Opret/opdatér brugere i kun én database |
 | `make db-apply FILE=<fil>` | Kør et ændringsscript |
 | `make db-backup` | Backup af MySQL til `backups/` |
 | `make scaffold` | Generér EF Core entities |
@@ -355,4 +382,5 @@ make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 | `make migrator` | Kør migratoren |
 | `make mongo-reset CONFIRM=yes` | Slet MongoDB-databasen før en ny migrering |
 
-`docker compose run --rm dev make <target>` virker også og giver samme resultat.
+Generelle udviklingskommandoer kan også køres med `docker compose run --rm dev make <target>`.
+Brug `make api` og `make migrator` fra værten, så de får hver sin MongoDB-konto.

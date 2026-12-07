@@ -30,7 +30,7 @@ NEO4J_HOST ?= neo4j
 COUNT_TABLES = MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" timeout 20 mysql --connect-timeout=5 -h $(MYSQL_HOST) -u root -N -B \
 	-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$(MYSQL_DB)' AND table_type='BASE TABLE'"
 
-.PHONY: help up down restore build clean db-status db-import db-apply db-users db-backup scaffold api migrator mongo-reset
+.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset
 
 help: ## Viser tilgængelige kommandoer
 	@echo "Brug: make <target>"
@@ -41,6 +41,12 @@ up: ## Starter MySQL, MongoDB og Neo4j og venter til de er klar
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 down: ## Stopper og fjerner containerne (data i volumes bevares)
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+db-users: ## Opretter/opdaterer MySQL- og MongoDB-brugere (passwords fra .env)
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+mongo-users: ## Opretter/opdaterer MongoDB-brugere og roller (passwords fra .env)
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 mongo-reset: ## Sletter MongoDB-databasen før en ny migrering: make mongo-reset CONFIRM=yes
@@ -101,12 +107,12 @@ db-apply: ## Kører et SQL-ændringsscript som root: make db-apply FILE=database
 		echo "Angiv scriptet, fx: make db-apply FILE=database/mysql/changes/01_user_activity_triggers.sql"; exit 2; fi
 	@if [ ! -f "$(FILE)" ]; then echo "Filen findes ikke: $(FILE)"; exit 2; fi
 	@if grep -q '{{' "$(FILE)"; then \
-		echo "$(FILE) indeholder {{...}}-pladsholdere. Brugere og rettigheder oprettes med: make db-users"; exit 2; fi
+		echo "$(FILE) indeholder {{...}}-pladsholdere. Brugere og rettigheder oprettes med: make mysql-users"; exit 2; fi
 	@echo "Kører $(FILE) som root ..."
 	@MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -h $(MYSQL_HOST) -u root --default-character-set=utf8mb4 $(MYSQL_DB) < "$(FILE)"
 	@echo "Færdig."
 
-db-users: ## Opretter/opdaterer MySQL-brugerne rp_api, rp_migrator og rp_backup (passwords fra .env)
+mysql-users: ## Opretter/opdaterer kun MySQL-brugere (passwords fra .env)
 	@echo "Opretter/opdaterer brugere fra $(USERS_SQL) som root ..."
 	@sed -e "s|{{RP_API_PASSWORD}}|$$RP_API_PASSWORD|g" \
 		-e "s|{{RP_MIGRATOR_PASSWORD}}|$$RP_MIGRATOR_PASSWORD|g" \
@@ -121,7 +127,7 @@ db-backup: ## Fuld backup af rotten_potatoes til backups/ (som rp_backup). Genda
 	MYSQL_PWD="$$RP_BACKUP_PASSWORD" mysqldump -h $(MYSQL_HOST) -u rp_backup \
 		--single-transaction --routines --triggers --events --no-tablespaces --set-gtid-purged=OFF \
 		--default-character-set=utf8mb4 --databases $(MYSQL_DB) > "$$file" \
-		|| { rm -f "$$file"; echo "Backup fejlede (findes rp_backup? kør: make db-users)"; exit 1; }; \
+		|| { rm -f "$$file"; echo "Backup fejlede (findes rp_backup? kør: make mysql-users)"; exit 1; }; \
 	echo "Færdig: $$file ($$(du -h "$$file" | cut -f1))"
 
 scaffold: ## Genererer EF Core entities og DbContext fra MySQL (Database First)
@@ -168,9 +174,9 @@ SHELL_API_HOST_PORT := $(API_HOST_PORT)
 include .env
 API_HOST_PORT := $(or $(SHELL_API_HOST_PORT),$(API_HOST_PORT),8080)
 
-CONTAINER_TARGETS := help restore build clean db-status db-import db-apply db-users db-backup scaffold migrator
+CONTAINER_TARGETS := help restore build clean db-status db-import db-apply mysql-users db-backup scaffold
 
-.PHONY: up down api mongo-reset $(CONTAINER_TARGETS)
+.PHONY: up down api migrator db-users mongo-users mongo-reset $(CONTAINER_TARGETS)
 
 up:
 	docker compose up -d --wait mysql mongo neo4j
@@ -183,7 +189,15 @@ down:
 # Loggen inde fra containeren viser "http://[::]:8080" – det er containerens port, ikke værtens.
 api:
 	@echo Swagger UI: http://localhost:$(API_HOST_PORT)/swagger - stop med Ctrl+C
-	docker compose run --rm --service-ports dev make api
+	docker compose run --rm --service-ports api make api
+
+migrator:
+	docker compose run --rm migrator make migrator $(if $(TARGET),TARGET=$(TARGET))
+
+db-users: mysql-users mongo-users
+
+mongo-users:
+	docker compose exec -T mongo mongosh --quiet --nodb --file /opt/rotten-potatoes/mongodb-security/01_users_and_privileges.js
 
 # Sletter MongoDB-databasen, så migratoren kan køre igen. Kræver CONFIRM=yes.
 # mongosh køres direkte i mongo-containeren uden "sh -c" og med brugernavn/password fra .env
@@ -201,6 +215,6 @@ else
 endif
 
 $(CONTAINER_TARGETS):
-	docker compose run --rm dev make $@ $(if $(DUMP),DUMP=$(DUMP)) $(if $(CONFIRM),CONFIRM=$(CONFIRM)) $(if $(TARGET),TARGET=$(TARGET)) $(if $(FILE),FILE=$(FILE))
+	docker compose run --rm dev make $@ $(if $(DUMP),DUMP=$(DUMP)) $(if $(CONFIRM),CONFIRM=$(CONFIRM)) $(if $(FILE),FILE=$(FILE))
 
 endif
