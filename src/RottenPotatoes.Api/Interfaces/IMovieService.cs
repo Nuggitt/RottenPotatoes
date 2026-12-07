@@ -4,7 +4,7 @@ namespace RottenPotatoes.Api.Interfaces;
 
 /// <summary>
 /// CRUD, pagination, filtrering og sortering for Movies. Fælles kontrakt for alle databaser:
-/// MySqlMovieService (EF Core) og MongoMovieService (MongoDB.Driver).
+/// MySqlMovieService, MongoMovieService og Neo4jMovieService.
 /// </summary>
 public interface IMovieService
 {

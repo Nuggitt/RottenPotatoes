@@ -170,24 +170,27 @@ Porten på din maskine ændres med `API_HOST_PORT` i `.env`, fx `API_HOST_PORT=5
 
 ### Én API, flere databaser
 
-Hver database har sit eget sæt endpoints. Controllerne og DTO'erne er fælles. Kun servicen bag skifter:
+Hver database har sit eget sæt endpoints. For film genbruges controllerlogik, DTO'er og servicekontrakt på tværs af alle tre databaser.
 
 | Endpoints | Services | Database |
 |---|---|---|
 | `/api/mysql/...` (auth, movies, series, ratings) | `MySqlAuthService`, `MySqlMovieService`, `MySqlSeriesService`, `MySqlRatingService` (EF Core) | MySQL |
 | `/api/mongodb/...` (auth, movies, series, ratings) | `MongoAuthService`, `MongoMovieService`, `MongoSeriesService`, `MongoRatingService` (MongoDB.Driver) | MongoDB |
+| `/api/neo4j/movies` | `Neo4jMovieService` (Neo4j.Driver) | Neo4j |
 
 ```text
-MongoMoviesController ─┐
-MySqlMoviesController ─┴─> MoviesControllerBase ─> IMovieService ─┬─> MySqlMovieService ─> MySQL
-                                                                    └─> MongoMovieService ─> MongoDB
+MySqlMoviesController ─┐
+MongoMoviesController ─┼─> MoviesControllerBase ─> IMovieService
+Neo4jMoviesController ─┘
 ```
 
-`MySqlMoviesController` og `MongoMoviesController` arver al logik fra `MoviesControllerBase` og vælger kun route og service (`[FromKeyedServices]`, registreret i `Program.cs`). Auth, series og ratings er bygget på samme måde.
+Filmcontrollerne vælger deres `IMovieService` med `[FromKeyedServices]` i `Program.cs`. Auth, series og ratings bruger samme mønster for MySQL og MongoDB.
 MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Migratoren opretter også de unikke indexes på `users.username`, `users.email` og `ratings { userId, target }`. På en eksisterende database kan indexes oprettes uden nulstilling med `make migrator TARGET=mongo-indexes`.
 
 MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræver det. Fx slettes en film og dens ratings i én transaktion.
 `compose.yaml` starter replica settet selv. Det virker også med en eksisterende `mongo-data`-volume.
+
+Neo4j understøtter liste med filtrering, sortering og paginering, opslag på id og `/api/neo4j/movies/top`. Søgning i titel og sprog ignorerer store/små bogstaver, men skelner mellem accenter. Oprettelse, redigering og sletning kræver en `Admin`-JWT udstedt til Neo4j. Der er endnu ikke et Neo4j-login, så I kan kun afprøve læseendpoints direkte i Swagger med den nuværende loginopsætning. MySQL- og MongoDB-tokens kan ikke bruges til Neo4j-skrivninger.
 
 ### Automatisk arkivering i MongoDB
 
@@ -263,6 +266,7 @@ make migrator
 | `make migrator TARGET=mongo-views` | Opret/opdatér kun MongoDB-views; eksisterende data bevares |
 | `make migrator TARGET=mongo-indexes` | Opret manglende MongoDB-indexes; eksisterende data bevares |
 | `make migrator TARGET=neo4j` | MySQL → Neo4j (ca. 2 minutter) |
+| `make migrator TARGET=neo4j-schema` | Klargør film-id-sekvens og constraints på en eksisterende graf uden en ny migrering |
 | `make migrator` | Begge, først MongoDB |
 
 Mongo-migreringen opretter også de read-only views `movieRatingOverview` og `seriesRatingOverview`.
@@ -270,6 +274,8 @@ Har du allerede migreret data, så kør `make migrator TARGET=mongo-views` **ude
 Views kan læses i Compass under `RottenPotatoes` (opdatér listen). De viser `_id`, `title`, `averageRating`
 og `numberOfRatings`, også for titler uden ratings (0 i begge talfelter). Beregningen sker ved hver læsning.
 `GET /api/mongodb/movies/top?limit=10` bruger film-viewet og udelader film uden ratings.
+
+På en graf, der allerede er migreret, skal `make migrator TARGET=neo4j-schema` køres før første Neo4j-filmskrivning. En ny Neo4j-migrering gør det automatisk.
 
 Migratoren sletter eller genopretter aldrig data. Har MongoDB eller Neo4j allerede data fra en tidligere migrering, stopper den, før der skrives noget.
 Vil du migrere igen, skal du selv nulstille databasen først. Det sletter **alle** data i den:

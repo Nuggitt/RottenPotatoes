@@ -31,12 +31,12 @@ builder.Services.AddScoped<IMySqlDataReader, MySqlDataReader>();
 builder.Services.AddScoped<IMongoMigrationService, MongoMigrationService>();
 builder.Services.AddScoped<INeo4jMigrationService, Neo4jMigrationService>();
 
-// "mongo-views" og "mongo-indexes" opdaterer kun metadata og bevarer eksisterende dokumenter.
+// "mongo-views", "mongo-indexes" og "neo4j-schema" klargør databasen uden at genmigrere data.
 // "mongo" og "neo4j" migrerer data; intet argument migrerer til begge.
 var target = args.FirstOrDefault()?.ToLowerInvariant();
-if (target is not (null or "mongo" or "neo4j" or "mongo-views" or "mongo-indexes"))
+if (target is not (null or "mongo" or "neo4j" or "mongo-views" or "mongo-indexes" or "neo4j-schema"))
 {
-    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views, mongo-indexes eller intet (begge).");
+    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views, mongo-indexes, neo4j-schema eller intet (begge).");
     return 1;
 }
 
@@ -55,6 +55,12 @@ try
     {
         await scope.ServiceProvider.GetRequiredService<IMongoMigrationService>().CreateIndexesAsync();
         Console.WriteLine("MongoDB: indexes oprettet. Eksisterende data er bevaret.");
+    }
+
+    if (target is "neo4j-schema")
+    {
+        await Neo4jMovieSchema.EnsureAsync(scope.ServiceProvider.GetRequiredService<IDriver>(), config["Neo4j:Database"] ?? "neo4j");
+        Console.WriteLine("Neo4j: film-id-sekvens og constraints klargjort. Eksisterende film er bevaret.");
     }
 
     if (target is null or "mongo")

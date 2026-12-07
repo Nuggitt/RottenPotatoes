@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Neo4j.Driver;
 using RottenPotatoes.Api.Interfaces;
 using RottenPotatoes.Api.Security;
 using RottenPotatoes.Api.Services;
 using RottenPotatoes.Api.Services.Mongo;
 using RottenPotatoes.Api.Services.MySql;
+using RottenPotatoes.Api.Services.Neo4j;
 using RottenPotatoes.Data.Context;
 using RottenPotatoes.Data.Mongo;
 
@@ -15,11 +17,18 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRottenPotatoesData(builder.Configuration.GetConnectionString("RottenPotatoes"), "RottenPotatoes");
 builder.Services.AddRottenPotatoesMongo(builder.Configuration.GetConnectionString("MongoDb"), builder.Configuration["MongoDb:DatabaseName"]);
+var neo4j = builder.Configuration.GetSection("Neo4j");
+builder.Services.AddSingleton<IDriver>(_ => GraphDatabase.Driver(
+    neo4j["Uri"] ?? throw new InvalidOperationException("Angiv Neo4j:Uri."),
+    AuthTokens.Basic(
+        neo4j["Username"] ?? throw new InvalidOperationException("Angiv Neo4j:Username."),
+        neo4j["Password"] ?? throw new InvalidOperationException("Angiv Neo4j:Password."))));
 
 // Samme kontrakt, én implementering pr. database. Controllerne vælger med [FromKeyedServices]
 // (fx MongoMoviesController -> DatabaseNames.MongoDb -> MongoMovieService).
 builder.Services.AddKeyedScoped<IMovieService, MySqlMovieService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<IMovieService, MongoMovieService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<IMovieService, Neo4jMovieService>(DatabaseNames.Neo4j);
 builder.Services.AddKeyedScoped<ISeriesService, MySqlSeriesService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<ISeriesService, MongoSeriesService>(DatabaseNames.MongoDb);
 builder.Services.AddKeyedScoped<IRatingService, MySqlRatingService>(DatabaseNames.MySql);
@@ -66,6 +75,7 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(DatabaseNames.MySql, policy => policy.RequireClaim(JwtTokenService.DatabaseClaim, DatabaseNames.MySql));
     options.AddPolicy(DatabaseNames.MongoDb, policy => policy.RequireClaim(JwtTokenService.DatabaseClaim, DatabaseNames.MongoDb));
+    options.AddPolicy(DatabaseNames.Neo4j, policy => policy.RequireClaim(JwtTokenService.DatabaseClaim, DatabaseNames.Neo4j));
 });
 
 builder.Services.AddControllers();

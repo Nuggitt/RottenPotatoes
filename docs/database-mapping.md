@@ -209,6 +209,10 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 
 Null-værdier gemmes ikke i Neo4j; propertyen findes så bare ikke på noden.
 
+Neo4j-film-API'et tildeler nye `Movie.id`-værdier via `(:IdSequence {name: "Movie", value: ...})`.
+`name` er unik, og migratoren starter sekvensen ved det højeste eksisterende film-id.
+Sekvensen og filmen opdateres i samme transaktion, så samtidige oprettelser ikke får samme id.
+
 ### Relationships
 
 | MySQL-relation | Edge | Properties |

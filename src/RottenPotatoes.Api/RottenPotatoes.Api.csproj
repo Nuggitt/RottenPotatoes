@@ -9,6 +9,7 @@
   <ItemGroup>
     <!-- JWT Bearer-authentication (validering af tokens) -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Neo4j.Driver" Version="6.5.1" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
   </ItemGroup>
 

@@ -77,6 +77,7 @@ public class Neo4jMigrationService : INeo4jMigrationService
 
         // 4. Brugeraktivitet (aktive + arkiverede)
         await MigrateUserActivitiesAsync(cancellationToken);
+        await Neo4jMovieSchema.EnsureAsync(_driver, _databaseName);
     }
 
     private async Task EnsureNoExistingDataAsync()
