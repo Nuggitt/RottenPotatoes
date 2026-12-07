@@ -42,6 +42,7 @@ public class MongoMigrationService : IMongoMigrationService
         await MigrateSeriesAsync(cancellationToken);
         await MigrateRatingsAsync(cancellationToken);
         await MigrateUserActivitiesAsync(cancellationToken);
+        await MongoRatingViews.CreateAsync(_database, cancellationToken);
     }
 
     /// <summary>

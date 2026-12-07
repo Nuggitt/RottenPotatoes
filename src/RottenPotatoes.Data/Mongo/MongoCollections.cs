@@ -11,4 +11,7 @@ public static class MongoCollections
 
     /// <summary>Tællere til nye heltals-id'er (MongoDB har ingen AUTO_INCREMENT). Se <see cref="CounterDocument"/>.</summary>
     public const string Counters = "counters";
+
+    public const string MovieRatingOverview = "movieRatingOverview";
+    public const string SeriesRatingOverview = "seriesRatingOverview";
 }

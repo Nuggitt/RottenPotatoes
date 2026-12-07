@@ -17,12 +17,14 @@ public class MongoMovieService : IMovieService
 {
     private readonly IMongoCollection<MovieDocument> _movies;
     private readonly IMongoCollection<RatingDocument> _ratings;
+    private readonly IMongoCollection<RatingOverviewDocument> _ratingOverview;
     private readonly MongoIdGenerator _idGenerator;
 
     public MongoMovieService(IMongoDatabase database, MongoIdGenerator idGenerator)
     {
         _movies = database.GetCollection<MovieDocument>(MongoCollections.Movies);
         _ratings = database.GetCollection<RatingDocument>(MongoCollections.Ratings);
+        _ratingOverview = database.GetCollection<RatingOverviewDocument>(MongoCollections.MovieRatingOverview);
         _idGenerator = idGenerator;
     }
 
@@ -132,41 +134,23 @@ public class MongoMovieService : IMovieService
     }
 
     /// <summary>
-    /// Svarer til viewet MovieRatingOverview og proceduren GetTopRatedMovies i MySQL: en
-    /// aggregation pipeline over ratings ($match, $group med $avg og $count, $sort, $limit).
-    /// Gennemsnittet afrundes til to decimaler før sorteringen, som i MySQL (DECIMAL(4,2)).
-    /// Titlerne hentes bagefter i én query, da ratings kun har filmens id.
+    /// Læser movieRatingOverview, ligesom MySQL-proceduren GetTopRatedMovies læser sit view.
+    /// Viewet beregner gennemsnit og antal; her vælges kun ratede film, sortering og limit.
     /// </summary>
     public async Task<List<TopRatedMovieDto>> GetTopRatedMoviesAsync(int limit, CancellationToken cancellationToken = default)
     {
-        var topRated = await _ratings.AsQueryable()
-            .Where(r => r.Target.Type == RatingTarget.Movie)
-            .GroupBy(r => r.Target.Id)
-            .Select(g => new
-            {
-                MovieId = g.Key,
-                AverageRating = Math.Round(g.Average(r => r.Score), 2),
-                NumberOfRatings = g.LongCount(),
-            })
+        var topRated = await _ratingOverview.AsQueryable()
+            .Where(x => x.NumberOfRatings > 0)
             .OrderByDescending(x => x.AverageRating)
             .ThenByDescending(x => x.NumberOfRatings)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
-        var movieIds = topRated.Select(x => x.MovieId).ToList();
-
-        var titles = await _movies.AsQueryable()
-            .Where(m => movieIds.Contains(m.Id))
-            .Select(m => new { m.Id, m.Title })
-            .ToListAsync(cancellationToken);
-
-        var titleById = titles.ToDictionary(m => m.Id, m => m.Title);
-
         return topRated
             .Select(x => new TopRatedMovieDto
             {
-                MovieId = (uint)x.MovieId,
-                Title = titleById[x.MovieId],
+                MovieId = (uint)x.Id,
+                Title = x.Title,
                 AverageRating = x.AverageRating,
                 NumberOfRatings = x.NumberOfRatings,
             })

@@ -237,8 +237,15 @@ make migrator
 | Kommando | Gør |
 |---|---|
 | `make migrator TARGET=mongo` | MySQL → MongoDB (ca. 30 sekunder) |
+| `make migrator TARGET=mongo-views` | Opret/opdatér kun MongoDB-views; eksisterende data bevares |
 | `make migrator TARGET=neo4j` | MySQL → Neo4j (ca. 2 minutter) |
 | `make migrator` | Begge, først MongoDB |
+
+Mongo-migreringen opretter også de read-only views `movieRatingOverview` og `seriesRatingOverview`.
+Har du allerede migreret data, så kør `make migrator TARGET=mongo-views` **uden at nulstille databasen**.
+Views kan læses i Compass under `RottenPotatoes` (opdatér listen). De viser `_id`, `title`, `averageRating`
+og `numberOfRatings`, også for titler uden ratings (0 i begge talfelter). Beregningen sker ved hver læsning.
+`GET /api/mongodb/movies/top?limit=10` bruger film-viewet og udelader film uden ratings.
 
 Migratoren sletter eller genopretter aldrig data. Har MongoDB eller Neo4j allerede data fra en tidligere migrering, stopper den, før der skrives noget.
 Vil du migrere igen, skal du selv nulstille databasen først. Det sletter **alle** data i den:

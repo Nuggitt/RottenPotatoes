@@ -36,7 +36,7 @@ Markeringer:
 | MovieAwards / SeriesAwards | MovieId/SeriesId, AwardId | junction (M:N) |
 | MovieStreamingServices / SeriesStreamingServices | MovieId/SeriesId, StreamingServiceId | junction (M:N) |
 
-Views (afledte data, migreres normalt ikke): `MovieRatingOverview`, `SeriesRatingOverview`.
+MySQL-views: `MovieRatingOverview`, `SeriesRatingOverview`. Data kopieres ikke; tilsvarende MongoDB-views oprettes nedenfor.
 
 ---
 
@@ -141,6 +141,22 @@ Migratoren opretter indexes, før data indsættes (som constraints i Neo4j):
 | `ratings { target.type, target.id }` | `IX_Ratings_MovieId`, `IX_Ratings_SeriesId` (gennemsnit, top-film, sletning af en titels ratings) |
 
 **TODO:** Indexes til andre queries (fx `movies.title`, `movies.genres.id`).
+
+### Views
+
+`MongoRatingViews` opretter `movieRatingOverview` over `movies` og `seriesRatingOverview` over `series`.
+De oprettes ved migrering eller separat med `make migrator TARGET=mongo-views`, som ikke sletter dokumenter.
+Genkørsel opdaterer definitionerne; en almindelig collection med samme navn overskrives aldrig.
+
+Begge views viser `_id` (filmens/seriens id), `title`, `averageRating` og `numberOfRatings`.
+Et `$lookup` matcher `ratings.target.type` og `ratings.target.id` via target-indexet og beregner `$avg`/antal
+inde i opslaget. Alle rating-dokumenter hentes derfor ikke ind i titel-dokumentet.
+Titler uden ratings beholdes med gennemsnit 0 og antal 0. Ikke-negative gennemsnit afrundes til to decimaler
+med +0.005 og `$trunc`, så halve værdier afrundes op ligesom MySQLs `DECIMAL(4,2)`.
+
+Views er read-only, beregnes ved læsning og indeholder ingen kopi af data.
+`MongoMovieService.GetTopRatedMoviesAsync` læser film-viewet, filtrerer på `numberOfRatings > 0`,
+sorterer efter gennemsnit og derefter antal (begge faldende) og anvender limit.
 
 ---
 

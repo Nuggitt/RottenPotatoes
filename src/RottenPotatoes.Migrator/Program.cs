@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MongoDB.Driver;
 using Neo4j.Driver;
 using RottenPotatoes.Data.Context;
 using RottenPotatoes.Data.Mongo;
@@ -30,12 +31,12 @@ builder.Services.AddScoped<IMySqlDataReader, MySqlDataReader>();
 builder.Services.AddScoped<IMongoMigrationService, MongoMigrationService>();
 builder.Services.AddScoped<INeo4jMigrationService, Neo4jMigrationService>();
 
-// Hvilken database der migreres til: "mongo", "neo4j" eller begge (intet argument).
-// Bruges fx efter en vellykket Mongo-migrering: make migrator TARGET=neo4j
+// "mongo-views" opretter/opdaterer kun views og bevarer eksisterende dokumenter.
+// "mongo" og "neo4j" migrerer data; intet argument migrerer til begge.
 var target = args.FirstOrDefault()?.ToLowerInvariant();
-if (target is not (null or "mongo" or "neo4j"))
+if (target is not (null or "mongo" or "neo4j" or "mongo-views"))
 {
-    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j eller intet (begge).");
+    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views eller intet (begge).");
     return 1;
 }
 
@@ -44,6 +45,12 @@ using var scope = host.Services.CreateScope();
 
 try
 {
+    if (target is "mongo-views")
+    {
+        await MongoRatingViews.CreateAsync(scope.ServiceProvider.GetRequiredService<IMongoDatabase>());
+        Console.WriteLine("MongoDB: views oprettet/opdateret. Eksisterende data er bevaret.");
+    }
+
     if (target is null or "mongo")
     {
         await scope.ServiceProvider.GetRequiredService<IMongoMigrationService>().MigrateAsync();
