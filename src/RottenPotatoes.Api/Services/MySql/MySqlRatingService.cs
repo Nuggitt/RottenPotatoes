@@ -10,7 +10,7 @@ namespace RottenPotatoes.Api.Services.MySql;
 /// <summary>
 /// Ratings i MySQL oprettes med de stored procedures AddMovieRating/AddSeriesRating. De validerer
 /// score, bruger, titel og dubletter og indsætter rækken. Databasens triggers opdaterer
-/// Movies.AverageRating og logger "Rating"/"Review" i UserActivity. Parametrene i de interpolerede
+/// Movies.AverageRating/Series.AverageRating og logger "Rating"/"Review" i UserActivity. Parametrene i de interpolerede
 /// SQL-strenge sendes som MySQL-parametre (ingen strengsammensætning -> ingen SQL injection).
 /// </summary>
 public class MySqlRatingService : IRatingService

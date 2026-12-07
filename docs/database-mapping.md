@@ -18,7 +18,7 @@ Markeringer:
 | Tabel | Kolonner | Nøgler / relationer |
 |---|---|---|
 | Movies | Id, Title, Duration, ReleaseDate, Resume, Language, AgeRating, CreatedAt, UpdatedAt, AverageRating | PK Id |
-| Series | Id, Title, ReleaseDate, Resume, Language, AgeRating, Seasons, Episodes, CreatedAt, UpdatedAt | PK Id |
+| Series | Id, Title, ReleaseDate, Resume, Language, AgeRating, Seasons, Episodes, CreatedAt, UpdatedAt, **AverageRating** (ændring 05) | PK Id |
 | Actors | Id, Name, DateOfBirth, Biography | PK Id |
 | Directors | Id, Name, DateOfBirth, Biography | PK Id |
 | Genres | Id, Name | PK Id, UQ Name |
@@ -58,7 +58,7 @@ Id'er gemmes som int32, decimaler som Decimal128 og datoer som UTC.
 | `resume` | string | Movies.Resume |
 | `language` | string | Movies.Language |
 | `ageRating` | string | Movies.AgeRating |
-| `averageRating` | decimal | **Migreret:** beregnet som AVG(Ratings.Score), afrundet til 2 decimaler. Movies.AverageRating bruges ikke, fordi den er 0.00 for alle film i testdataene (triggeren kører kun ved nye ratings) |
+| `averageRating` | decimal | **Migreret:** beregnet som AVG(Ratings.Score), afrundet til 2 decimaler, så værdien er rigtig, også hvis ændring 05 (der udfylder Movies.AverageRating) ikke er kørt |
 | `createdAt` | date | Movies.CreatedAt |
 | `updatedAt` | date | Movies.UpdatedAt |
 | `genres[]` {id, name} | embedded | MovieGenres ⋈ Genres |

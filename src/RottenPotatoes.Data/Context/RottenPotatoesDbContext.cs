@@ -282,6 +282,7 @@ public partial class RottenPotatoesDbContext : DbContext
             entity.HasIndex(e => e.Title, "IX_Series_Title");
 
             entity.Property(e => e.AgeRating).HasMaxLength(20);
+            entity.Property(e => e.AverageRating).HasPrecision(4, 2);
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("datetime");

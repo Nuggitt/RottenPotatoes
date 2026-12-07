@@ -113,8 +113,9 @@ public class MongoMigrationService : IMongoMigrationService
         var movies = await _reader.GetMoviesWithRelationsAsync(cancellationToken);
         var averages = await _reader.GetMovieAverageRatingsAsync(cancellationToken);
 
-        // Gennemsnittet beregnes ud fra Ratings, fordi Movies.AverageRating er 0.00 i testdataene
-        // (triggeren kører kun ved nye ratings). Film uden ratings får 0.
+        // Gennemsnittet beregnes ud fra Ratings i stedet for at læse Movies.AverageRating, så
+        // migreringen giver rigtige værdier, også hvis ændringsscript 05 (som udfylder kolonnen)
+        // ikke er kørt. Film uden ratings får 0.
         var documents = movies.Select(m => MongoMappings.ToDocument(m, averages.GetValueOrDefault(m.Id)));
 
         await InsertInBatchesAsync(MongoCollections.Movies, documents, cancellationToken);
@@ -125,7 +126,7 @@ public class MongoMigrationService : IMongoMigrationService
         var series = await _reader.GetSeriesWithRelationsAsync(cancellationToken);
         var averages = await _reader.GetSeriesAverageRatingsAsync(cancellationToken);
 
-        // Series har ingen AverageRating-kolonne, så den beregnes ud fra Ratings.
+        // Beregnes ud fra Ratings af samme grund som for film (Series.AverageRating kom med script 05).
         var documents = series.Select(s => MongoMappings.ToDocument(s, averages.GetValueOrDefault(s.Id)));
 
         await InsertInBatchesAsync(MongoCollections.Series, documents, cancellationToken);

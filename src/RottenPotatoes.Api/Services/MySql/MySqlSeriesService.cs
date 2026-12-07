@@ -8,8 +8,7 @@ using RottenPotatoes.Data.Entities;
 namespace RottenPotatoes.Api.Services.MySql;
 
 /// <summary>
-/// Samme opbygning som MySqlMovieService. Forskelle: Seasons/Episodes i stedet for Duration,
-/// og AverageRating beregnes ud fra Ratings, fordi Series ikke har en AverageRating-kolonne.
+/// Samme opbygning som MySqlMovieService. Forskel: Seasons/Episodes i stedet for Duration.
 /// </summary>
 public class MySqlSeriesService : ISeriesService
 {
@@ -20,14 +19,9 @@ public class MySqlSeriesService : ISeriesService
         _context = context;
     }
 
-    /// <summary>Seriens gennemsnitlige score. EF laver det til en AVG-subquery i SQL (0 hvis ingen ratings).</summary>
-    private static readonly Expression<Func<Series, decimal>> AverageRating =
-        s => Math.Round(s.Ratings.Average(r => (decimal?)r.Score) ?? 0, 2);
-
     /// <summary>
     /// Series -> SeriesDto. Bruges i Select, så SQL kun henter det, DTO'en skal bruge.
-    /// AverageRating er samme beregning som feltet AverageRating ovenfor, fordi EF ikke kan
-    /// genbruge en Expression inde i en anden.
+    /// Genrerne hentes via SeriesGenres; EF laver selv JOIN'et.
     /// </summary>
     private static readonly Expression<Func<Series, SeriesDto>> ToDto = s => new SeriesDto
     {
@@ -39,7 +33,7 @@ public class MySqlSeriesService : ISeriesService
         AgeRating = s.AgeRating,
         Seasons = s.Seasons,
         Episodes = s.Episodes,
-        AverageRating = Math.Round(s.Ratings.Average(r => (decimal?)r.Score) ?? 0, 2),
+        AverageRating = s.AverageRating,
         Genres = s.Genres
             .OrderBy(g => g.Name)
             .Select(g => new GenreDto { Id = g.Id, Name = g.Name })
@@ -81,7 +75,7 @@ public class MySqlSeriesService : ISeriesService
             "title" => Sort(s => s.Title),
             "releasedate" => Sort(s => s.ReleaseDate),
             "seasons" => Sort(s => s.Seasons),
-            "averagerating" => Sort(AverageRating),
+            "averagerating" => Sort(s => s.AverageRating),
             _ => Sort(s => s.Id),
         };
 
@@ -112,7 +106,7 @@ public class MySqlSeriesService : ISeriesService
 
     /// <summary>
     /// INSERT'er serien med de felter, brugeren må sætte, og henter den igen, så svaret har
-    /// de værdier, MySQL selv sætter (Id, CreatedAt og UpdatedAt).
+    /// de værdier, MySQL selv sætter (Id, AverageRating, CreatedAt og UpdatedAt).
     /// </summary>
     public async Task<SeriesDto> CreateSeriesAsync(CreateSeriesDto dto, CancellationToken cancellationToken = default)
     {
@@ -133,7 +127,10 @@ public class MySqlSeriesService : ISeriesService
         return (await GetSeriesByIdAsync(series.Id, cancellationToken))!;
     }
 
-    /// <summary>EF holder øje med ændringerne og laver et UPDATE med kun de felter, der er ændret.</summary>
+    /// <summary>
+    /// EF holder øje med ændringerne og laver et UPDATE med kun de felter, der er ændret.
+    /// AverageRating røres ikke, så triggerens værdi bevares.
+    /// </summary>
     public async Task<bool> UpdateSeriesAsync(uint id, UpdateSeriesDto dto, CancellationToken cancellationToken = default)
     {
         var series = await _context.Series.FindAsync([id], cancellationToken);

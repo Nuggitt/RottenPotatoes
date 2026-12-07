@@ -9,8 +9,8 @@ namespace RottenPotatoes.Api.Services.Mongo;
 
 /// <summary>
 /// Samme opbygning som MongoMovieService. Forskelle: Seasons/EpisodeCount i stedet for Duration.
-/// I modsætning til MySQL ligger averageRating gemt i seriedokumentet (beregnet af migratoren),
-/// så den kan sorteres på uden at regne gennemsnittet ud for hver serie.
+/// averageRating ligger gemt i seriedokumentet (som Series.AverageRating i MySQL), så der kan
+/// sorteres på det uden at regne gennemsnittet ud for hver serie.
 /// </summary>
 public class MongoSeriesService : ISeriesService
 {

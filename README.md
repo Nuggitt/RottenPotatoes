@@ -118,6 +118,7 @@ make db-apply FILE=database/mysql/changes/01_user_activity_triggers.sql  # ændr
 make db-apply FILE=database/mysql/changes/02_roles.sql
 make db-apply FILE=database/mysql/changes/03_archive_event_transaction.sql
 make db-apply FILE=database/mysql/changes/04_rating_average_triggers.sql
+make db-apply FILE=database/mysql/changes/05_series_average.sql
 make db-status                                                           # alle brugere skal stå som OK
 ```
 
@@ -128,6 +129,7 @@ make db-status                                                           # alle 
 | `changes/02_roles.sql` | Tabellen `Roles` (`User`, `Admin`), kolonnen `Users.RoleId` og admin-brugeren (se afsnit 8) |
 | `changes/03_archive_event_transaction.sql` | Eventet `ArchiveOldUserActivity` flytter gammel aktivitet til arkivet i én transaktion (alt eller intet) |
 | `changes/04_rating_average_triggers.sql` | Triggers, der genberegner `Movies.AverageRating`, når en rating rettes eller slettes (`AFTER UPDATE`/`AFTER DELETE`) |
+| `changes/05_series_average.sql` | Kolonnen `Series.AverageRating` og triggers (`AI_`/`AU_`/`AD_Ratings_UpdateSeriesAverage`), så serier har gemt gennemsnit som film. Udfylder også gennemsnittet for alle eksisterende film og serier |
 
 ## 6. Byg solution
 

@@ -25,6 +25,8 @@ public partial class Series
 
     public DateTime UpdatedAt { get; set; }
 
+    public decimal AverageRating { get; set; }
+
     public virtual ICollection<Rating> Ratings { get; set; } = new List<Rating>();
 
     public virtual ICollection<Actor> Actors { get; set; } = new List<Actor>();
