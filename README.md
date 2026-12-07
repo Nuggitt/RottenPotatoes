@@ -233,8 +233,8 @@ Migratoren sletter eller genopretter aldrig data. Har MongoDB eller Neo4j allere
 Vil du migrere igen, skal du selv nulstille databasen først. Det sletter **alle** data i den:
 
 ```bash
-# MongoDB
-docker compose exec mongo sh -c 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin RottenPotatoes --eval "db.dropDatabase()"'
+# MongoDB (virker ens i PowerShell, cmd og bash)
+make mongo-reset CONFIRM=yes
 
 # Neo4j (fjerner kun Neo4j-containeren og dens data-volume, derefter startes den tom igen)
 docker compose rm -sf neo4j
@@ -314,5 +314,6 @@ make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 | `make scaffold` | Generér EF Core entities |
 | `make api` | Start API'et (http://localhost:8080/swagger) |
 | `make migrator` | Kør migratoren |
+| `make mongo-reset CONFIRM=yes` | Slet MongoDB-databasen før en ny migrering |
 
 `docker compose run --rm dev make <target>` virker også og giver samme resultat.

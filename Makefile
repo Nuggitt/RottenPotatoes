@@ -30,7 +30,7 @@ NEO4J_HOST ?= neo4j
 COUNT_TABLES = MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" timeout 20 mysql --connect-timeout=5 -h $(MYSQL_HOST) -u root -N -B \
 	-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$(MYSQL_DB)' AND table_type='BASE TABLE'"
 
-.PHONY: help up down restore build clean db-status db-import db-apply db-users db-backup scaffold api migrator
+.PHONY: help up down restore build clean db-status db-import db-apply db-users db-backup scaffold api migrator mongo-reset
 
 help: ## Viser tilgængelige kommandoer
 	@echo "Brug: make <target>"
@@ -41,6 +41,9 @@ up: ## Starter MySQL, MongoDB og Neo4j og venter til de er klar
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 down: ## Stopper og fjerner containerne (data i volumes bevares)
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+mongo-reset: ## Sletter MongoDB-databasen før en ny migrering: make mongo-reset CONFIRM=yes
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 restore: ## Restore NuGet dependencies
@@ -167,7 +170,7 @@ API_HOST_PORT := $(or $(SHELL_API_HOST_PORT),$(API_HOST_PORT),8080)
 
 CONTAINER_TARGETS := help restore build clean db-status db-import db-apply db-users db-backup scaffold migrator
 
-.PHONY: up down api $(CONTAINER_TARGETS)
+.PHONY: up down api mongo-reset $(CONTAINER_TARGETS)
 
 up:
 	docker compose up -d --wait mysql mongo neo4j
@@ -181,6 +184,21 @@ down:
 api:
 	@echo Swagger UI: http://localhost:$(API_HOST_PORT)/swagger - stop med Ctrl+C
 	docker compose run --rm --service-ports dev make api
+
+# Sletter MongoDB-databasen, så migratoren kan køre igen. Kræver CONFIRM=yes.
+# mongosh køres direkte i mongo-containeren uden "sh -c" og med brugernavn/password fra .env
+# (inkluderet ovenfor), så der ikke er anførselstegn inde i anførselstegn. Derfor virker
+# kommandoen ens i PowerShell, cmd og bash.
+MONGO_DB_NAME := $(or $(MONGO_DATABASE),RottenPotatoes)
+mongo-reset:
+ifeq ($(CONFIRM),yes)
+	@echo Sletter MongoDB-databasen $(MONGO_DB_NAME) ...
+	@docker compose exec mongo mongosh --quiet -u $(MONGO_ROOT_USERNAME) -p $(MONGO_ROOT_PASSWORD) --authenticationDatabase admin $(MONGO_DB_NAME) --eval "db.dropDatabase()"
+	@echo Færdig. Migrér igen med: make migrator TARGET=mongo
+else
+	@echo Sletter ALLE data i MongoDB-databasen $(MONGO_DB_NAME). Bekræft med: make mongo-reset CONFIRM=yes
+	@exit 2
+endif
 
 $(CONTAINER_TARGETS):
 	docker compose run --rm dev make $@ $(if $(DUMP),DUMP=$(DUMP)) $(if $(CONFIRM),CONFIRM=$(CONFIRM)) $(if $(TARGET),TARGET=$(TARGET)) $(if $(FILE),FILE=$(FILE))
