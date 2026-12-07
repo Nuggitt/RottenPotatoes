@@ -30,12 +30,15 @@ NEO4J_HOST ?= neo4j
 COUNT_TABLES = MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" timeout 20 mysql --connect-timeout=5 -h $(MYSQL_HOST) -u root -N -B \
 	-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$(MYSQL_DB)' AND table_type='BASE TABLE'"
 
-.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset
+.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset integration-test
 
 help: ## Viser tilgængelige kommandoer
 	@echo "Brug: make <target>"
 	@echo
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
+
+integration-test: ## Kører samme Postman-integrationstest mod MySQL, MongoDB og Neo4j
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 up: ## Starter MySQL, MongoDB og Neo4j og venter til de er klar
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
@@ -163,6 +166,8 @@ else
 # recipes virker i både sh og cmd.exe.
 # ---------------------------------------------------------------------------
 
+# Integrationstesten bruger sin egen Compose-konfiguration og kræver ikke en lokal .env.
+ifneq ($(MAKECMDGOALS),integration-test)
 # Compose læser passwords fra .env. Stop med en klar besked, hvis filen mangler.
 ifeq ($(wildcard .env),)
 $(error .env mangler i projektmappen. Opret den med: cp .env.example .env)
@@ -173,10 +178,14 @@ endif
 SHELL_API_HOST_PORT := $(API_HOST_PORT)
 include .env
 API_HOST_PORT := $(or $(SHELL_API_HOST_PORT),$(API_HOST_PORT),8080)
+endif
 
 CONTAINER_TARGETS := help restore build clean db-status db-import db-apply mysql-users db-backup scaffold
 
-.PHONY: up down api migrator db-users mongo-users mongo-reset $(CONTAINER_TARGETS)
+.PHONY: up down api migrator db-users mongo-users mongo-reset integration-test $(CONTAINER_TARGETS)
+
+integration-test:
+	bash tests/integration/run.sh
 
 up:
 	docker compose up -d --wait mysql mongo neo4j

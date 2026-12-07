@@ -250,6 +250,24 @@ Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Log
 *Create* gemmer det nye id (fx `mysqlCreatedMovieId`), som *Update* og *Delete* bruger. Mappen *Security* viser de forventede fejl (401, 403, 400, 404 og injection uden resultater).
 Hele collectionen kan køres i Collection Runner, og den kan køres flere gange i træk, fordi de oprettede film, serier og ratings slettes igen.
 
+### Integrationstest mod alle tre databaser
+
+```bash
+make integration-test
+```
+
+Kør fra værten med Docker Compose og Bash (Git Bash på Windows). Der kræves hverken lokal `.env`,
+Node.js, Newman eller det store MySQL-dump. Testen bruger et separat Compose-projekt uden
+publicerede porte. Den indlæser `tests/integration/mysql/00_fixture.sql`, kører de almindelige
+MySQL-ændringsscripts og migrerer testdataene til MongoDB og Neo4j. Containere og datavolumes
+fjernes igen, også hvis testen fejler.
+
+Newman kører `postman/RottenPotatoes.integration.postman_collection.json` med
+`postman/RottenPotatoes.integration.databases.json`. Samme forløb verificerer den migrerede
+film og dens genre, admin-login, oprettelse og sletning af film, rating med anmeldelse,
+afvisning af dubletter og forkert ejer samt gennemsnittet efter ændring. Hvis en assertion
+fejler, afsluttes kommandoen med en fejlkode.
+
 ## 9. Kør migratoren
 
 Kør `make db-users` efter opsætningen i afsnit 5, hvis databasebrugerne ikke er oprettet endnu. Brugerne kan også oprettes på eksisterende databaser uden ny migrering.
@@ -379,6 +397,7 @@ make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 | `make help` | Vis alle targets |
 | `make restore` / `make build` / `make clean` | Restore, byg, ryd op |
 | `make db-status` | Tjek databaseforbindelser og -brugere |
+| `make integration-test` | Kør Newman mod isolerede MySQL-, MongoDB- og Neo4j-databaser |
 | `make db-import DUMP=<fil> [CONFIRM=yes]` | Importér MySQL-dump eller gendan backup |
 | `make db-users` | Opret/opdatér MySQL- og MongoDB-brugere fra `.env` |
 | `make mysql-users` / `make mongo-users` | Opret/opdatér brugere i kun én database |

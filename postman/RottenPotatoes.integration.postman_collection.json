@@ -1,0 +1,604 @@
+{
+  "info": {
+    "name": "Rotten Potatoes – integration",
+    "description": "Kør kun mod det isolerede integrationstestmiljø. Samme ratingforløb køres mod alle tre databaser via iterationsfilen.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "title",
+      "value": "Integration flow movie"
+    },
+    {
+      "key": "review",
+      "value": "Integration flow review"
+    },
+    {
+      "key": "adminUsername",
+      "value": "admin"
+    },
+    {
+      "key": "adminPassword",
+      "value": "RottenAdmin123"
+    },
+    {
+      "key": "ownerUsername",
+      "value": "integration_owner"
+    },
+    {
+      "key": "otherUsername",
+      "value": "integration_other"
+    },
+    {
+      "key": "userPassword",
+      "value": "integration_password"
+    }
+  ],
+  "item": [
+    {
+      "name": "Læs migreret film og genre",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{db}}/movies/100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Filmen og dens genrer kommer fra MySQL-fixturen\", () => {",
+              "    const movie = pm.response.json();",
+              "    pm.expect(movie).to.include({ id: 100, title: 'Migrated fixture movie' });",
+              "    pm.expect(movie.genres).to.deep.eql([{ id: 1, name: 'Drama' }]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log ind: adminUsername",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/{{db}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Login returnerer brugerens rolle og token\", () => {",
+              "    const login = pm.response.json();",
+              "    pm.expect(login.username).to.eql(pm.variables.get('adminUsername'));",
+              "    pm.expect(login.role).to.eql('Admin');",
+              "    pm.expect(login.token).to.be.a('string').and.not.empty;",
+              "    pm.variables.set('adminToken', login.token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Opret film som admin",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/{{db}}/movies",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"{{title}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test(\"Gem id'et på den oprettede film\", () => {",
+              "    const movie = pm.response.json();",
+              "    pm.expect(movie.title).to.eql(pm.variables.get('title'));",
+              "    pm.expect(movie.id).to.be.a('number').and.above(0);",
+              "    pm.variables.set('movieId', movie.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Registrér bruger A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/{{db}}/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{ownerUsername}}\",\n  \"email\": \"integration-owner@example.test\",\n  \"password\": \"{{userPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test(\"Registreret som almindelig bruger\", () => {",
+              "    const user = pm.response.json();",
+              "    pm.expect(user.username).to.eql(pm.variables.get('ownerUsername'));",
+              "    pm.expect(user.role).to.eql('User');",
+              "    pm.expect(user.id).to.be.a('number').and.above(0);",
+              "    pm.variables.set('ownerId', user.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log ind: ownerUsername",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/{{db}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{ownerUsername}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Login returnerer brugerens rolle og token\", () => {",
+              "    const login = pm.response.json();",
+              "    pm.expect(login.username).to.eql(pm.variables.get('ownerUsername'));",
+              "    pm.expect(login.role).to.eql('User');",
+              "    pm.expect(login.token).to.be.a('string').and.not.empty;",
+              "    pm.variables.set('ownerToken', login.token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Registrér bruger B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/{{db}}/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{otherUsername}}\",\n  \"email\": \"integration-other@example.test\",\n  \"password\": \"{{userPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test(\"Registreret som almindelig bruger\", () => {",
+              "    const user = pm.response.json();",
+              "    pm.expect(user.username).to.eql(pm.variables.get('otherUsername'));",
+              "    pm.expect(user.role).to.eql('User');",
+              "    pm.expect(user.id).to.be.a('number').and.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Log ind: otherUsername",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/{{db}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{otherUsername}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Login returnerer brugerens rolle og token\", () => {",
+              "    const login = pm.response.json();",
+              "    pm.expect(login.username).to.eql(pm.variables.get('otherUsername'));",
+              "    pm.expect(login.role).to.eql('User');",
+              "    pm.expect(login.token).to.be.a('string').and.not.empty;",
+              "    pm.variables.set('otherToken', login.token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Giv filmen 8 og en anmeldelse som bruger A",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{ownerToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}/ratings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"score\": 8,\n  \"review\": \"{{review}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "pm.test(\"Rating og anmeldelse er knyttet til filmen og ejeren\", () => {",
+              "    const rating = pm.response.json();",
+              "    pm.expect(rating).to.include({ movieId: Number(pm.variables.get('movieId')), userId: Number(pm.variables.get('ownerId')), score: 8 });",
+              "    pm.expect(rating.id).to.be.a('number').and.above(0);",
+              "    pm.expect(rating.review).to.include({ ratingId: rating.id, content: pm.variables.get('review') });",
+              "    pm.variables.set('ratingId', rating.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Læs gennemsnit efter rating",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Filmens gemte gennemsnit er 8\", () => {",
+              "    const movie = pm.response.json();",
+              "    pm.expect(movie.id).to.eql(Number(pm.variables.get('movieId')));",
+              "    pm.expect(movie.averageRating).to.eql(8);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Afvis en dobbelt rating fra bruger A",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{ownerToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}/ratings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"score\": 9\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Afvis at bruger B retter bruger A's rating",
+      "request": {
+        "method": "PUT",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{otherToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/{{db}}/ratings/{{ratingId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"score\": 2\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Læs uændret gennemsnit efter afvisninger",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Filmens gemte gennemsnit er 8\", () => {",
+              "    const movie = pm.response.json();",
+              "    pm.expect(movie.id).to.eql(Number(pm.variables.get('movieId')));",
+              "    pm.expect(movie.averageRating).to.eql(8);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ret ratingen til 6 som bruger A",
+      "request": {
+        "method": "PUT",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{ownerToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/{{db}}/ratings/{{ratingId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"score\": 6\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Læs opdateret gennemsnit efter ændring",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test(\"Filmens gemte gennemsnit er 6\", () => {",
+              "    const movie = pm.response.json();",
+              "    pm.expect(movie.id).to.eql(Number(pm.variables.get('movieId')));",
+              "    pm.expect(movie.averageRating).to.eql(6);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Slet filmen som admin",
+      "request": {
+        "method": "DELETE",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bekræft at filmen er slettet",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{db}}/movies/{{movieId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

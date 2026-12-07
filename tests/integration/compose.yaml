@@ -1,0 +1,49 @@
+# Always combine this file with the root compose.yaml via run.sh.
+x-test-workspace: &test-workspace
+  image: rotten-potatoes-integration-dev
+  volumes:
+    - .:/workspace:ro
+
+services:
+  mysql:
+    ports: !reset []
+    volumes:
+      - ./tests/integration/mysql:/docker-entrypoint-initdb.d:ro
+  mongo:
+    ports: !reset []
+  neo4j:
+    ports: !reset []
+
+  dev: *test-workspace
+  migrator:
+    <<: *test-workspace
+    command: [dotnet, run, --project, src/RottenPotatoes.Migrator, --artifacts-path, /tmp/integration-build]
+  api:
+    <<: *test-workspace
+    ports: !reset []
+    command: [dotnet, run, --project, src/RottenPotatoes.Api, --no-launch-profile, --artifacts-path, /tmp/integration-build]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:8080/swagger/v1/swagger.json]
+      interval: 2s
+      timeout: 1s
+      start_period: 2m
+      retries: 5
+
+  newman:
+    image: node:22-alpine
+    volumes:
+      - ./postman:/postman:ro
+    command:
+      - npx
+      - --yes
+      - newman@6.2.1
+      - run
+      - /postman/RottenPotatoes.integration.postman_collection.json
+      - --iteration-data
+      - /postman/RottenPotatoes.integration.databases.json
+      - --env-var
+      - baseUrl=http://api:8080
+      - --timeout-request
+      - '15000'
+      - --bail
+      - failure
