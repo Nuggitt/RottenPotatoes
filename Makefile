@@ -154,7 +154,7 @@ api: ## Starter API'et på http://localhost:8080/swagger
 	@# .NET SDK-imaget sætter ASPNETCORE_HTTP_PORTS=8080, så Kestrel lytter på alle interfaces.
 	dotnet run --project $(API) --no-launch-profile
 
-migrator: ## Migrerer data: TARGET=mongo|neo4j. Kun opsætning: TARGET=mongo-views|mongo-indexes|neo4j-schema
+migrator: ## Migrerer: TARGET=mongo|neo4j. Klargør eksisterende data: TARGET=mongo-views|mongo-indexes|neo4j-schema|neo4j-auth
 	dotnet run --project $(MIGRATOR) -- $(TARGET)
 
 else

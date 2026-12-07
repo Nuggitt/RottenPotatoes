@@ -13,8 +13,8 @@ namespace RottenPotatoes.Api.Security;
 public class JwtTokenService
 {
     /// <summary>
-    /// Den database, brugeren loggede ind i ("mysql" eller "mongodb"). Hver database har sine egne
-    /// brugere, og samme id kan være to forskellige personer i MySQL og MongoDB. Policies i
+    /// Den database, brugeren loggede ind i. Hver database har sine egne brugere,
+    /// og samme id kan være to forskellige personer på tværs af databaserne. Policies i
     /// Program.cs afviser derfor et token på en anden databases endpoints (403).
     /// </summary>
     public const string DatabaseClaim = "db";

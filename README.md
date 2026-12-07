@@ -176,7 +176,7 @@ Hver database har sit eget sæt endpoints. For film genbruges controllerlogik, D
 |---|---|---|
 | `/api/mysql/...` (auth, movies, series, ratings) | `MySqlAuthService`, `MySqlMovieService`, `MySqlSeriesService`, `MySqlRatingService` (EF Core) | MySQL |
 | `/api/mongodb/...` (auth, movies, series, ratings) | `MongoAuthService`, `MongoMovieService`, `MongoSeriesService`, `MongoRatingService` (MongoDB.Driver) | MongoDB |
-| `/api/neo4j/movies` | `Neo4jMovieService` (Neo4j.Driver) | Neo4j |
+| `/api/neo4j/...` (auth, movies) | `Neo4jAuthService`, `Neo4jMovieService` (Neo4j.Driver) | Neo4j |
 
 ```text
 MySqlMoviesController ─┐
@@ -184,13 +184,13 @@ MongoMoviesController ─┼─> MoviesControllerBase ─> IMovieService
 Neo4jMoviesController ─┘
 ```
 
-Filmcontrollerne vælger deres `IMovieService` med `[FromKeyedServices]` i `Program.cs`. Auth, series og ratings bruger samme mønster for MySQL og MongoDB.
+Film- og auth-controllerne vælger deres service med `[FromKeyedServices]` i `Program.cs`. Serier og ratings bruger samme mønster for MySQL og MongoDB.
 MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Migratoren opretter også de unikke indexes på `users.username`, `users.email` og `ratings { userId, target }`. På en eksisterende database kan indexes oprettes uden nulstilling med `make migrator TARGET=mongo-indexes`.
 
 MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræver det. Fx slettes en film og dens ratings i én transaktion.
 `compose.yaml` starter replica settet selv. Det virker også med en eksisterende `mongo-data`-volume.
 
-Neo4j understøtter liste med filtrering, sortering og paginering, opslag på id og `/api/neo4j/movies/top`. Søgning i titel og sprog ignorerer store/små bogstaver, men skelner mellem accenter. Oprettelse, redigering og sletning kræver en `Admin`-JWT udstedt til Neo4j. Der er endnu ikke et Neo4j-login, så I kan kun afprøve læseendpoints direkte i Swagger med den nuværende loginopsætning. MySQL- og MongoDB-tokens kan ikke bruges til Neo4j-skrivninger.
+Neo4j understøtter liste med filtrering, sortering og paginering, opslag på id og `/api/neo4j/movies/top`. Søgning i titel og sprog ignorerer store/små bogstaver, men skelner mellem accenter. Oprettelse, redigering og sletning kræver en `Admin`-JWT fra `/api/neo4j/auth/login`. På en graf migreret før Neo4j-login skal I først køre `make migrator TARGET=neo4j-auth` (afsnit 9).
 
 ### Automatisk arkivering i MongoDB
 
@@ -221,25 +221,24 @@ I Compass kan aktive aktiviteter ses med `{ archivedAt: null }`, og arkiverede m
 | `Admin` | + oprette, rette og slette film og serier |
 
 Admin til udvikling (oprettes af `02_roles.sql`): brugernavn **`admin`**, password **`RottenAdmin123`**. Passwordet er fælles og står som hash i Git, så det skal skiftes, før systemet kommer i drift.
-De 20.000 testbrugere fra dumpet kan ikke logge ind (de har intet rigtigt password). Opret en almindelig bruger med `POST /api/{mysql,mongodb}/auth/register`.
+De 20.000 testbrugere fra dumpet kan ikke logge ind (de har intet rigtigt password). Opret en almindelig bruger med `POST /api/{mysql,mongodb,neo4j}/auth/register`.
 
-Hver database har sine egne brugere, og et token virker kun på den database, det blev udstedt af (claimet `db`). Et token fra `/api/mysql/auth/login` giver derfor **403** på `/api/mongodb/...` og omvendt, fordi samme id kan være to forskellige brugere. Migrerede brugere, fx `admin`, kan logge ind i begge med samme password.
+Hver database har sine egne brugere. En JWT virker kun på beskyttede endpoints i den database, den blev udstedt til. Migrerede brugere kan logge ind med deres MySQL-password på migreringstidspunktet.
 
 Sådan tester du i Swagger:
-1. `POST /api/mongodb/auth/login` (eller `/api/mysql/auth/login`) med `{"username": "admin", "password": "RottenAdmin123"}` → kopiér `token` fra svaret.
+1. `POST /api/neo4j/auth/login` (eller `/api/mysql/auth/login` / `/api/mongodb/auth/login`) med `{"username": "admin", "password": "RottenAdmin123"}` → kopiér `token` fra svaret.
 2. Klik **Authorize** øverst til højre, indsæt tokenet og klik *Authorize*.
 3. Nu sendes tokenet med alle kald. Uden token giver beskyttede endpoints **401**, med forkert rolle eller database **403**.
 
-| Endpoint (`{db}` = `mysql` eller `mongodb`) | Kræver |
+| Endpoint (`{db}` = `mysql`, `mongodb` eller `neo4j`) | Kræver |
 |---|---|
 | `POST /api/{db}/auth/register`, `POST /api/{db}/auth/login` | – |
 | `GET /api/{db}/auth/me`, `POST /api/{db}/auth/logout` | Login i samme database |
-| `POST /api/{db}/movies/{id}/ratings`, `POST /api/{db}/series/{id}/ratings`, `POST /api/{db}/ratings/{id}/review` | Login i samme database (review kun på egen rating) |
-| `PUT /api/{db}/ratings/{id}` (ret score) | Login i samme database, kun egen rating |
-| `DELETE /api/{db}/ratings/{id}` | Login i samme database, egen rating eller `Admin` |
-| `POST`/`PUT`/`DELETE` på `/api/{db}/movies` og `/api/{db}/series` | `Admin` i samme database |
+| `POST`/`PUT`/`DELETE` på `/api/{db}/movies` | `Admin` i samme database |
+| `POST`/`PUT`/`DELETE` på `/api/{db}/series` (MySQL og MongoDB) | `Admin` i samme database |
+| Opret/ret/slet ratings og opret reviews (MySQL og MongoDB) | Login i samme database; kun egne ratings, bortset fra at `Admin` må slette andres |
 
-Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Login og logout logges i `UserActivity` (MySQL) eller `userActivities` (MongoDB); klienten smider selv tokenet væk.
+Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Login og logout logges i databasens brugeraktivitet; klienten smider selv tokenet væk.
 
 ### Postman
 
@@ -266,7 +265,8 @@ make migrator
 | `make migrator TARGET=mongo-views` | Opret/opdatér kun MongoDB-views; eksisterende data bevares |
 | `make migrator TARGET=mongo-indexes` | Opret manglende MongoDB-indexes; eksisterende data bevares |
 | `make migrator TARGET=neo4j` | MySQL → Neo4j (ca. 2 minutter) |
-| `make migrator TARGET=neo4j-schema` | Klargør film-id-sekvens og constraints på en eksisterende graf uden en ny migrering |
+| `make migrator TARGET=neo4j-schema` | Klargør id-sekvenser og constraints på en eksisterende graf |
+| `make migrator TARGET=neo4j-auth` | Klargør skemaet og tilføjer manglende loginfelter fra MySQL til eksisterende grafbrugere |
 | `make migrator` | Begge, først MongoDB |
 
 Mongo-migreringen opretter også de read-only views `movieRatingOverview` og `seriesRatingOverview`.
@@ -275,9 +275,9 @@ Views kan læses i Compass under `RottenPotatoes` (opdatér listen). De viser `_
 og `numberOfRatings`, også for titler uden ratings (0 i begge talfelter). Beregningen sker ved hver læsning.
 `GET /api/mongodb/movies/top?limit=10` bruger film-viewet og udelader film uden ratings.
 
-På en graf, der allerede er migreret, skal `make migrator TARGET=neo4j-schema` køres før første Neo4j-filmskrivning. En ny Neo4j-migrering gør det automatisk.
+En ny Neo4j-migrering inkluderer loginfelter og opsætter grafens skema automatisk. Kør `make migrator TARGET=neo4j-auth` på en ældre graf med samme MySQL-kilde. Den tilføjer kun loginfelter til eksisterende brugere uden hash, når id, brugernavn og rolle matcher MySQL. Den opretter ikke brugere og overskriver ikke eksisterende hashes. Ingen ny migrering eller nulstilling er nødvendig.
 
-Migratoren sletter eller genopretter aldrig data. Har MongoDB eller Neo4j allerede data fra en tidligere migrering, stopper den, før der skrives noget.
+Den fulde migrering sletter eller genopretter aldrig data. Hvis måldatabasen allerede har data, stopper den, før der skrives noget.
 Vil du migrere igen, skal du selv nulstille databasen først. Det sletter **alle** data i den:
 
 ```bash

@@ -186,7 +186,7 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 | Rating | Én `Rating`-node pr. brugers rating | Bevarer *hvem* der ratede *hvad*, så grafen kan svare på anbefalingsspørgsmål. Node frem for edge, fordi et review hører til en bestemt rating |
 | Review | Egen node (`HAS_REVIEW`) | Egen identitet og egne tidsstempler. Giver plads til fx likes og kommentarer på reviews uden at ændre modellen |
 | `averageRating` | Gemmes **ikke** | Beregnes i Cypher: `MATCH (m:Movie {id: $id})<-[:RATES]-(r:Rating) RETURN avg(r.score)`. Kan derfor ikke blive forældet |
-| User | `id`, `username` og `role` | `email` og `passwordHash` kopieres ikke til endnu en database. `role` (Roles.Name) er en property frem for en egen node, da hver bruger har præcis én rolle |
+| User | `id`, `username`, `email`, `passwordHash`, `role` og normaliserede opslag | Eksisterende PBKDF2-hashes giver login uden MySQL. Hashes returneres ikke fra API'et. `role` er en property, da hver bruger har præcis én rolle |
 | Lange tekster | `resume`, `biography` og `content` migreres | Komplet alternativ til MySQL. Neo4j gemmer lange strenge separat fra graf-strukturen |
 | Retning | Subjekt → verbum → objekt | Fx "Actor ACTED_IN Movie". Neo4j kan følge edges lige hurtigt begge veje |
 | Datatyper | Id → Integer, score → Float, datoer → `date`/`datetime` (UTC) | Neo4j har ingen decimal-type |
@@ -197,7 +197,7 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 |---|---|---|---|
 | Movie | Movies | `id, title, duration, releaseDate, resume, language, ageRating` | `movie_id_unique` |
 | Series | Series | `id, title, releaseDate, resume, language, ageRating, seasons, episodeCount` | `series_id_unique` |
-| User | Users (+ Roles) | `id, username, role` | `user_id_unique` |
+| User | Users (+ Roles) | `id, username, usernameKey, email, emailKey, passwordHash, role` | `user_id_unique`, `user_username_key_unique`, `user_email_key_unique` |
 | Actor | Actors | `id, name, dateOfBirth, biography` | `actor_id_unique` |
 | Director | Directors | `id, name, dateOfBirth, biography` | `director_id_unique` |
 | Genre | Genres | `id, name` | `genre_id_unique` |
@@ -209,9 +209,10 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 
 Null-værdier gemmes ikke i Neo4j; propertyen findes så bare ikke på noden.
 
-Neo4j-film-API'et tildeler nye `Movie.id`-værdier via `(:IdSequence {name: "Movie", value: ...})`.
-`name` er unik, og migratoren starter sekvensen ved det højeste eksisterende film-id.
-Sekvensen og filmen opdateres i samme transaktion, så samtidige oprettelser ikke får samme id.
+Neo4j bruger `IdSequence` med unikt `name` til film, brugere og brugeraktiviteter. Migratoren sætter
+hver sekvens til mindst det højeste eksisterende id. Sekvensen og den nye node opdateres i samme
+transaktion. `usernameKey` og `emailKey` foldes uden store/små bogstaver og accenter, så opslag og
+unikhed bruger samme nøgler ved migrering, registrering og login.
 
 ### Relationships
 

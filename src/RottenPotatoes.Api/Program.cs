@@ -35,6 +35,7 @@ builder.Services.AddKeyedScoped<IRatingService, MySqlRatingService>(DatabaseName
 builder.Services.AddKeyedScoped<IRatingService, MongoRatingService>(DatabaseNames.MongoDb);
 builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<IAuthService, Neo4jAuthService>(DatabaseNames.Neo4j);
 builder.Services.AddScoped<MongoIdGenerator>();
 builder.Services.AddScoped<MongoUserActivityLog>();
 builder.Services.AddSingleton(TimeProvider.System);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using RottenPotatoes.Data.Entities;
+using RottenPotatoes.Data.Neo4j;
 
 namespace RottenPotatoes.Migrator.Mappings;
 
@@ -24,11 +25,14 @@ public static class Neo4jMappings
 
     public static Dictionary<string, object?> ToRow(Director director) => Person(director.Id, director.Name, director.DateOfBirth, director.Biography);
 
-    // Kun id, username og role: email og passwordHash kopieres ikke ind i grafen.
     public static Dictionary<string, object?> ToRow(User user) => new()
     {
         ["id"] = (long)user.Id,
         ["username"] = user.Username,
+        ["usernameKey"] = Neo4jUserKeys.Normalize(user.Username),
+        ["email"] = user.Email,
+        ["emailKey"] = Neo4jUserKeys.Normalize(user.Email),
+        ["passwordHash"] = user.PasswordHash,
         ["role"] = user.Role.Name,
     };
 

@@ -31,12 +31,12 @@ builder.Services.AddScoped<IMySqlDataReader, MySqlDataReader>();
 builder.Services.AddScoped<IMongoMigrationService, MongoMigrationService>();
 builder.Services.AddScoped<INeo4jMigrationService, Neo4jMigrationService>();
 
-// "mongo-views", "mongo-indexes" og "neo4j-schema" klargør databasen uden at genmigrere data.
+// "mongo-views", "mongo-indexes", "neo4j-schema" og "neo4j-auth" klargør uden en fuld datamigrering.
 // "mongo" og "neo4j" migrerer data; intet argument migrerer til begge.
 var target = args.FirstOrDefault()?.ToLowerInvariant();
-if (target is not (null or "mongo" or "neo4j" or "mongo-views" or "mongo-indexes" or "neo4j-schema"))
+if (target is not (null or "mongo" or "neo4j" or "mongo-views" or "mongo-indexes" or "neo4j-schema" or "neo4j-auth"))
 {
-    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views, mongo-indexes, neo4j-schema eller intet (begge).");
+    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views, mongo-indexes, neo4j-schema, neo4j-auth eller intet (begge).");
     return 1;
 }
 
@@ -59,8 +59,15 @@ try
 
     if (target is "neo4j-schema")
     {
-        await Neo4jMovieSchema.EnsureAsync(scope.ServiceProvider.GetRequiredService<IDriver>(), config["Neo4j:Database"] ?? "neo4j");
-        Console.WriteLine("Neo4j: film-id-sekvens og constraints klargjort. Eksisterende film er bevaret.");
+        await Neo4jSchema.EnsureAsync(scope.ServiceProvider.GetRequiredService<IDriver>(), config["Neo4j:Database"] ?? "neo4j");
+        Console.WriteLine("Neo4j: id-sekvenser og constraints klargjort.");
+    }
+
+    if (target is "neo4j-auth")
+    {
+        var updated = await Neo4jUserBackfill.RunAsync(scope.ServiceProvider.GetRequiredService<IDriver>(),
+            config["Neo4j:Database"] ?? "neo4j", scope.ServiceProvider.GetRequiredService<IMySqlDataReader>());
+        Console.WriteLine($"Neo4j: loginfelter tilføjet til {updated} eksisterende brugere.");
     }
 
     if (target is null or "mongo")

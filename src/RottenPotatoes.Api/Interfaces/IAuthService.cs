@@ -3,7 +3,7 @@ using RottenPotatoes.Api.DTOs;
 namespace RottenPotatoes.Api.Interfaces;
 
 /// <summary>
-/// Registrering, login (JWT) og logout. Fælles kontrakt for MySqlAuthService og MongoAuthService;
+/// Registrering, login (JWT) og logout. Fælles kontrakt for MySQL, MongoDB og Neo4j;
 /// hver database har sine egne brugere.
 /// </summary>
 public interface IAuthService

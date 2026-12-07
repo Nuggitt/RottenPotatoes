@@ -8,7 +8,7 @@ namespace RottenPotatoes.Api.Controllers;
 
 /// <summary>
 /// Login-endpoints, skrevet én gang for alle databaser. Hver database har sine egne brugere og
-/// en lille controller, der arver herfra (api/mysql/auth og api/mongodb/auth). Et token virker
+/// en lille controller, der arver herfra. Et token virker
 /// kun på endpoints for den database, det blev udstedt af (se JwtTokenService.DatabaseClaim).
 /// </summary>
 [ApiController]
