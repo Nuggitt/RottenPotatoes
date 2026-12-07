@@ -217,6 +217,17 @@ Sådan tester du i Swagger:
 
 Tokenet (JWT) gælder i 60 minutter og signeres med `JWT_SECRET` fra `.env`. Login og logout logges i `UserActivity` (MySQL) eller `userActivities` (MongoDB); klienten smider selv tokenet væk.
 
+### Postman
+
+`postman/` har en collection med alle endpoints for MySQL og MongoDB og et lokalt environment:
+
+1. Importér `postman/RottenPotatoes.postman_collection.json` og `postman/RottenPotatoes.local.postman_environment.json` i Postman.
+2. Vælg environmentet **Rotten Potatoes (local)** øverst til højre. Ret `baseUrl`, hvis `API_HOST_PORT` i `.env` ikke er 8080.
+3. Kør **Auth** i mappen MySQL eller MongoDB først. *Login user* og *Login admin* gemmer tokens i environmentet (`mysqlToken`, `mysqlAdminToken`, `mongodbToken`, `mongodbAdminToken`), og de andre requests bruger dem automatisk.
+
+*Create* gemmer det nye id (fx `mysqlCreatedMovieId`), som *Update* og *Delete* bruger. Mappen *Security* viser de forventede fejl (401, 403, 400, 404 og injection uden resultater).
+Hele collectionen kan køres i Collection Runner, og den kan køres flere gange i træk, fordi de oprettede film, serier og ratings slettes igen.
+
 ## 9. Kør migratoren
 
 ```bash
