@@ -118,6 +118,14 @@ Id'er gemmes som int32, decimaler som Decimal128 og datoer som UTC.
 | `createdAt` | date | ActivityAt |
 | `archivedAt` | date | **Migreret:** UserActivityArchive.ArchivedAt for arkiverede, `null` for aktive (UserActivity) |
 
+`MongoUserActivityArchiver` i API'et markerer ikke-arkiveret aktivitet ældre end 90 dage med `archivedAt`.
+Kører ved API-start og derefter dagligt kl. 01.00 UTC. Grænsen er streng (`createdAt < nu - 90 dage`),
+og tidspunktet beregnes én gang pr. kørsel. Dokumenter slettes/flyttes ikke, og gamle arkivdatoer bevares.
+Det erstatter MySQL-eventet `ArchiveOldUserActivity`; ingen lokal MongoDB-trigger eller Atlas-tjeneste kræves.
+Hvert dokument opdateres atomisk med filter på `archivedAt: null` (matcher også manglende felt).
+Hele kørslen er ikke én transaktion: ved delvise fejl fortsætter næste kørsel på de resterende dokumenter.
+Fejl logges uden at stoppe API'et. Efter nedetid indhentes arkivering ved API-start.
+
 ### counters
 
 Oprettes ikke af migratoren, men af API'et første gang, det opretter et dokument af den slags (`MongoIdGenerator`, `MongoCounter`).
@@ -139,8 +147,12 @@ Migratoren opretter indexes, før data indsættes (som constraints i Neo4j):
 | `ratings { userId, target.type, target.id }` (unik) | `UQ_Ratings_User_Movie`, `UQ_Ratings_User_Series` |
 | – (reviewet er ét indlejret felt pr. rating) | `UQ_Reviews_RatingId` |
 | `ratings { target.type, target.id }` | `IX_Ratings_MovieId`, `IX_Ratings_SeriesId` (gennemsnit, top-film, sletning af en titels ratings) |
+| `userActivities { archivedAt, createdAt }` | Finder ikke-arkiveret aktivitet ældre end 90 dage; intet TTL-index (arkivet bevares) |
 
 **TODO:** Indexes til andre queries (fx `movies.title`, `movies.genres.id`).
+
+På eksisterende MongoDB-data kan alle indexes oprettes med `make migrator TARGET=mongo-indexes`.
+Kommandoen kan genkøres og sletter ikke dokumenter; eksisterende dubletter kan få et unikt index til at fejle.
 
 ### Views
 

@@ -183,10 +183,30 @@ MySqlMoviesController ─┴─> MoviesControllerBase ─> IMovieService ─┬�
 ```
 
 `MySqlMoviesController` og `MongoMoviesController` arver al logik fra `MoviesControllerBase` og vælger kun route og service (`[FromKeyedServices]`, registreret i `Program.cs`). Auth, series og ratings er bygget på samme måde.
-MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Migratoren opretter også de unikke indexes på `users.username`, `users.email` og `ratings { userId, target }`. Er MongoDB migreret før dette, så migrér igen (afsnit 9).
+MongoDB-endpoints kræver, at migratoren har kørt (afsnit 9). Migratoren opretter også de unikke indexes på `users.username`, `users.email` og `ratings { userId, target }`. På en eksisterende database kan indexes oprettes uden nulstilling med `make migrator TARGET=mongo-indexes`.
 
 MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræver det. Fx slettes en film og dens ratings i én transaktion.
 `compose.yaml` starter replica settet selv. Det virker også med en eksisterende `mongo-data`-volume.
+
+### Automatisk arkivering i MongoDB
+
+`MongoUserActivityArchiver` er en baggrundstjeneste i API'et, som erstatter MySQL-eventet
+`ArchiveOldUserActivity` for MongoDB. Den kører ved API-start og derefter dagligt kl. **01.00 UTC**.
+Aktiviteter med `createdAt` **før** tidspunktet for kørslen minus 90 dage får sat `archivedAt`.
+Præcis 90 dage gamle aktiviteter venter til en senere kørsel.
+
+- Ingen dokumenter slettes eller flyttes; aktive og arkiverede aktiviteter ligger i `userActivities`.
+- `archivedAt: null` (eller manglende felt) betyder aktiv. En eksisterende arkivdato ændres ikke.
+- Opdateringen er atomisk pr. dokument, ikke én transaktion for hele kørslen. En delvist gennemført
+  kørsel kan genoptages sikkert; parallelle API-instanser overskriver ikke hinandens arkivdatoer.
+- API'et skal køre for at arkivere. Efter nedetid indhentes gammel aktivitet ved næste API-start.
+- Antal arkiverede aktiviteter og fejl logges. En databasefejl stopper ikke API'et; der forsøges
+  igen ved næste daglige kørsel eller genstart. Ingen TTL-index, fordi arkivdata skal bevares.
+
+På en allerede migreret database: kør `make migrator TARGET=mongo-indexes` før `make api`.
+Det tilføjer bl.a. indexet `{ archivedAt: 1, createdAt: 1 }` uden at slette data.
+I Compass kan aktive aktiviteter ses med `{ archivedAt: null }`, og arkiverede med
+`{ archivedAt: { $ne: null } }`.
 
 ### Login og roller
 
@@ -238,6 +258,7 @@ make migrator
 |---|---|
 | `make migrator TARGET=mongo` | MySQL → MongoDB (ca. 30 sekunder) |
 | `make migrator TARGET=mongo-views` | Opret/opdatér kun MongoDB-views; eksisterende data bevares |
+| `make migrator TARGET=mongo-indexes` | Opret manglende MongoDB-indexes; eksisterende data bevares |
 | `make migrator TARGET=neo4j` | MySQL → Neo4j (ca. 2 minutter) |
 | `make migrator` | Begge, først MongoDB |
 

@@ -31,12 +31,12 @@ builder.Services.AddScoped<IMySqlDataReader, MySqlDataReader>();
 builder.Services.AddScoped<IMongoMigrationService, MongoMigrationService>();
 builder.Services.AddScoped<INeo4jMigrationService, Neo4jMigrationService>();
 
-// "mongo-views" opretter/opdaterer kun views og bevarer eksisterende dokumenter.
+// "mongo-views" og "mongo-indexes" opdaterer kun metadata og bevarer eksisterende dokumenter.
 // "mongo" og "neo4j" migrerer data; intet argument migrerer til begge.
 var target = args.FirstOrDefault()?.ToLowerInvariant();
-if (target is not (null or "mongo" or "neo4j" or "mongo-views"))
+if (target is not (null or "mongo" or "neo4j" or "mongo-views" or "mongo-indexes"))
 {
-    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views eller intet (begge).");
+    Console.Error.WriteLine($"Ukendt mål '{target}'. Brug mongo, neo4j, mongo-views, mongo-indexes eller intet (begge).");
     return 1;
 }
 
@@ -49,6 +49,12 @@ try
     {
         await MongoRatingViews.CreateAsync(scope.ServiceProvider.GetRequiredService<IMongoDatabase>());
         Console.WriteLine("MongoDB: views oprettet/opdateret. Eksisterende data er bevaret.");
+    }
+
+    if (target is "mongo-indexes")
+    {
+        await scope.ServiceProvider.GetRequiredService<IMongoMigrationService>().CreateIndexesAsync();
+        Console.WriteLine("MongoDB: indexes oprettet. Eksisterende data er bevaret.");
     }
 
     if (target is null or "mongo")

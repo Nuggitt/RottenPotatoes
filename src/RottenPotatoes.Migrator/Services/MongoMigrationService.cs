@@ -55,7 +55,7 @@ public class MongoMigrationService : IMongoMigrationService
     /// ratings { target.type, target.id } = IX_Ratings_MovieId / IX_Ratings_SeriesId: gennemsnittet
     /// af en titels ratings, top-film og sletning af en titels ratings skal ikke læse alle ratings.
     /// </summary>
-    private async Task CreateIndexesAsync(CancellationToken cancellationToken)
+    public async Task CreateIndexesAsync(CancellationToken cancellationToken = default)
     {
         var unique = new CreateIndexOptions { Unique = true, Collation = MongoCollations.CaseAndAccentInsensitive };
 
@@ -81,7 +81,15 @@ public class MongoMigrationService : IMongoMigrationService
                     .Ascending(r => r.Target.Id)),
         ], cancellationToken);
 
-        Console.WriteLine("  indexes: users.username (unik), users.email (unik), ratings { userId, target } (unik), ratings { target }");
+        var activities = _database.GetCollection<UserActivityDocument>(MongoCollections.UserActivities);
+        await activities.Indexes.CreateOneAsync(
+            new CreateIndexModel<UserActivityDocument>(
+                Builders<UserActivityDocument>.IndexKeys
+                    .Ascending(a => a.ArchivedAt)
+                    .Ascending(a => a.CreatedAt)),
+            cancellationToken: cancellationToken);
+
+        Console.WriteLine("  indexes: users.username (unik), users.email (unik), ratings { userId, target } (unik), ratings { target }, userActivities { archivedAt, createdAt }");
     }
 
     private async Task EnsureCollectionsAreEmptyAsync(CancellationToken cancellationToken)

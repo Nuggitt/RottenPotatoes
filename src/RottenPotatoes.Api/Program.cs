@@ -28,6 +28,8 @@ builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.My
 builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
 builder.Services.AddScoped<MongoIdGenerator>();
 builder.Services.AddScoped<MongoUserActivityLog>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<MongoUserActivityArchiver>();
 builder.Services.AddSingleton<JwtTokenService>();
 
 var jwtSection = builder.Configuration.GetSection("Jwt");
