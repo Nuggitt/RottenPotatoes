@@ -45,6 +45,7 @@ builder.Services.AddScoped<MongoIdGenerator>();
 builder.Services.AddScoped<MongoUserActivityLog>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<MongoUserActivityArchiver>();
+builder.Services.AddHostedService<Neo4jUserActivityArchiver>();
 builder.Services.AddSingleton<JwtTokenService>();
 
 var jwtSection = builder.Configuration.GetSection("Jwt");

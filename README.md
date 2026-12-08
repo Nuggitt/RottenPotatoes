@@ -192,25 +192,29 @@ MongoDB kører som et replica set med én node (`rs0`), fordi transaktioner kræ
 
 Neo4j understøtter filtrering, sortering, paginering og opslag på id for film og serier samt `/api/neo4j/movies/top`. Søgning i titel og sprog ignorerer store/små bogstaver, men skelner mellem accenter. Film og seriers gennemsnit beregnes ud fra de aktuelle ratings ved læsning. Når en titel slettes, slettes dens ratings og anmeldelser, men ikke brugerne eller deres øvrige ratings.
 
-### Automatisk arkivering i MongoDB
+### Automatisk arkivering i MongoDB og Neo4j
 
-`MongoUserActivityArchiver` er en baggrundstjeneste i API'et, som erstatter MySQL-eventet
-`ArchiveOldUserActivity` for MongoDB. Den kører ved API-start og derefter dagligt kl. **01.00 UTC**.
+`MongoUserActivityArchiver` og `Neo4jUserActivityArchiver` er baggrundstjenester i API'et, som erstatter
+MySQL-eventet `ArchiveOldUserActivity`. De kører ved API-start og derefter dagligt kl. **01.00 UTC**.
 Aktiviteter med `createdAt` **før** tidspunktet for kørslen minus 90 dage får sat `archivedAt`.
 Præcis 90 dage gamle aktiviteter venter til en senere kørsel.
 
-- Ingen dokumenter slettes eller flyttes; aktive og arkiverede aktiviteter ligger i `userActivities`.
-- `archivedAt: null` (eller manglende felt) betyder aktiv. En eksisterende arkivdato ændres ikke.
-- Opdateringen er atomisk pr. dokument, ikke én transaktion for hele kørslen. En delvist gennemført
-  kørsel kan genoptages sikkert; parallelle API-instanser overskriver ikke hinandens arkivdatoer.
+- Ingen data slettes eller flyttes; aktive og arkiverede aktiviteter ligger i `userActivities` (MongoDB)
+  og som `UserActivity`-noder (Neo4j).
+- Manglende `archivedAt` betyder aktiv. En eksisterende arkivdato ændres ikke.
+- MongoDB opdaterer atomisk pr. dokument; Neo4j opdaterer i transaktioner på 5.000 noder. En delvist
+  gennemført kørsel kan genoptages sikkert; parallelle API-instanser overskriver ikke hinandens arkivdatoer.
 - API'et skal køre for at arkivere. Efter nedetid indhentes gammel aktivitet ved næste API-start.
 - Antal arkiverede aktiviteter og fejl logges. En databasefejl stopper ikke API'et; der forsøges
   igen ved næste daglige kørsel eller genstart. Ingen TTL-index, fordi arkivdata skal bevares.
 
-På en allerede migreret database: kør `make migrator TARGET=mongo-indexes` før `make api`.
+På en allerede migreret MongoDB-database: kør `make migrator TARGET=mongo-indexes` før `make api`.
 Det tilføjer bl.a. indexet `{ archivedAt: 1, createdAt: 1 }` uden at slette data.
 I Compass kan aktive aktiviteter ses med `{ archivedAt: null }`, og arkiverede med
 `{ archivedAt: { $ne: null } }`.
+
+På en allerede migreret graf: kør `make migrator TARGET=neo4j-schema` for at oprette indexet på
+`UserActivity.createdAt`. Aktive aktiviteter findes med `MATCH (a:UserActivity) WHERE a.archivedAt IS NULL RETURN a`.
 
 ### Login og roller
 

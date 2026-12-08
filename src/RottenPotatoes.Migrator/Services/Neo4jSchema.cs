@@ -26,6 +26,10 @@ internal static class Neo4jSchema
         await (await session.RunAsync("""
             CREATE CONSTRAINT id_sequence_name_unique IF NOT EXISTS FOR (sequence:IdSequence) REQUIRE sequence.name IS UNIQUE
             """)).ConsumeAsync();
+        // Arkiveringsjobbet finder aktivitet ældre end 90 dage via createdAt.
+        await (await session.RunAsync("""
+            CREATE INDEX user_activity_created_at IF NOT EXISTS FOR (activity:UserActivity) ON (activity.createdAt)
+            """)).ConsumeAsync();
         foreach (var (label, constraint) in Sequences)
         {
             await (await session.RunAsync($"CREATE CONSTRAINT {constraint} IF NOT EXISTS FOR (node:{label}) REQUIRE node.id IS UNIQUE"))

@@ -219,6 +219,10 @@ Sletning af en titel tager den samme lås før sletning af ratings og anmeldelse
 rating ikke efterlades uden titel. En rating, dens eventuelle anmeldelse og deres auditaktiviteter
 gemmes i én transaktion.
 
+`Neo4jUserActivityArchiver` i API'et erstatter MySQL-eventet `ArchiveOldUserActivity`: Den sætter `archivedAt`
+på `UserActivity`-noder med `createdAt` ældre end 90 dage, ved API-start og dagligt kl. 01.00 UTC.
+Noder slettes ikke. Indexet `user_activity_created_at` gør opslaget på `createdAt` hurtigt.
+
 ### Relationships
 
 | MySQL-relation | Edge | Properties |
