@@ -47,14 +47,19 @@ make --version
 
 ## 2. Hent projektet
 
-Til Mandatory 2: Pak `RottenPotatoes-Mandatory2-Code-and-SQL.zip` ud, og åbn mappen `RottenPotatoes`. ZIP-filen indeholder både kildekoden og det MySQL-dump, der skal bruges i trin 5.
+Fra afleveringspakken: pak ZIP-filen ud, og åbn mappen `RottenPotatoes`. Den indeholder kildekoden og dumps til alle tre databaser.
 
-Du kan også klone projektets offentlige GitHub-repo. Hent stadig MySQL-dumpet fra ZIP-filen:
+Du kan også klone projektets offentlige GitHub-repo. Dumps til MySQL, MongoDB og Neo4j ligger i
+[Git LFS](https://git-lfs.com/), da de er for store til almindelig Git (Neo4j-dumpet er over GitHubs
+grænse på 100 MB). Git for Windows har LFS med; på macOS/Linux installeres `git-lfs` først:
 
 ```bash
+git lfs install
 git clone https://github.com/Nuggitt/RottenPotatoes.git
 cd RottenPotatoes
 ```
+
+Har du klonet uden LFS, er dumpfilerne kun små tekstpegere. Hent dem med `git lfs pull`.
 
 `.gitattributes` sørger for LF-linjeskift, også på Windows. Det er nødvendigt, fordi Makefile og scripts køres i Linux-containere.
 
@@ -92,7 +97,7 @@ Bruger I også en editor med .NET på jeres maskine (VS Code, Rider, Visual Stud
 
 ## 5. Importér MySQL-data
 
-Hvis du bruger afleveringspakken, ligger dumpet allerede på plads. Hvis du har klonet repoet, så kopiér `rotten_potatoes_full_dump.sql` fra afleveringspakken til `database/mysql/init/`.
+Dumpet `database/mysql/init/rotten_potatoes_full_dump.sql` følger med repoet (Git LFS) og afleveringspakken.
 Dumpet er testet på MySQL 8.4: 22 tabeller, 2 views, 2 functions, 4 procedures, 1 trigger og 1 event.
 
 **Ny database (anbefalet):** Når volumen er tom, importerer MySQL automatisk `*.sql` fra `database/mysql/init/` ved første `make up` (ca. 30 sekunder). `make up` venter, til importen er færdig.
@@ -347,6 +352,21 @@ docker volume rm rotten-potatoes_neo4j-data
 make up
 ```
 
+### Alternativ: indlæs MongoDB og Neo4j fra dumps
+
+Repoet har dumps af begge databaser efter en fuld migrering (`database/mongodb/dump/`,
+`database/neo4j/dump/`). De giver samme data som `make migrator` uden at køre migratoren.
+Begge kommandoer **erstatter** den nuværende database og kræver derfor `CONFIRM=yes`:
+
+```bash
+make mongo-load CONFIRM=yes   # sletter MongoDB-databasen og indlæser dumpet (ca. 10 sekunder)
+make mongo-users              # MongoDB-konti er ikke med i dumpet
+make neo4j-load CONFIRM=yes   # stopper Neo4j, indlæser dumpet og starter Neo4j igen (ca. 25 sekunder)
+```
+
+Lav nye dumps af jeres lokale databaser med `make mongo-dump` og `make neo4j-dump`. Neo4j Community kan
+kun dumpe en stoppet database, så `make neo4j-dump` stopper Neo4j kortvarigt.
+
 Mapping og designbeslutninger: `docs/database-mapping.md`. Se resultatet:
 
 - **MongoDB Compass:** brug fx `mongodb://rp_mongo_catalog_reader@localhost:27017/RottenPotatoes?directConnection=true` og angiv kontoens password fra `.env`. Brug jeres databasenavn, hvis I har ændret `MONGO_DATABASE`. `directConnection=true` er nødvendig, fordi replica settets medlem hedder `mongo:27017`, som kun kendes inde i Docker-netværket.
@@ -447,6 +467,8 @@ make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 | `make api` | Start API'et (http://localhost:8080/swagger) |
 | `make migrator` | Kør migratoren |
 | `make mongo-reset CONFIRM=yes` | Slet MongoDB-databasen før en ny migrering |
+| `make mongo-load CONFIRM=yes` / `make neo4j-load CONFIRM=yes` | Erstat MongoDB/Neo4j med dumpet fra repoet |
+| `make mongo-dump` / `make neo4j-dump` | Dump MongoDB/Neo4j til `database/*/dump/` |
 
 Generelle udviklingskommandoer kan også køres med `docker compose run --rm dev make <target>`.
 Brug `make api` og `make migrator` fra værten, så de får hver sin MongoDB-konto.

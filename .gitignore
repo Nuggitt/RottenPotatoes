@@ -12,8 +12,9 @@ obj/
 .vscode/
 TestResults/
 
-# Store SQL-dumps og backups (del dem uden for Git eller via Git LFS)
+# Store SQL-dumps og backups. Det fulde MySQL-dump ligger i Git LFS (.gitattributes); andre dumps ignoreres.
 database/mysql/init/*.sql
+!database/mysql/init/rotten_potatoes_full_dump.sql
 database/mysql/init/*.sql.gz
 backups/
 

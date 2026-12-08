@@ -26,3 +26,8 @@ Dockerfile*  text eol=lf
 *.pdf  binary
 *.zip  binary
 *.gz   binary
+
+# Dumps ligger i Git LFS: de er for store til almindelig Git (Neo4j-dumpet er over GitHubs grænse på 100 MB).
+database/mysql/init/rotten_potatoes_full_dump.sql filter=lfs diff=lfs merge=lfs -text
+database/mongodb/dump/*.archive.gz filter=lfs diff=lfs merge=lfs -text
+database/neo4j/dump/*.dump filter=lfs diff=lfs merge=lfs -text

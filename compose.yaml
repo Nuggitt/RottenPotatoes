@@ -54,6 +54,8 @@ services:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
       - ./database/mongodb/security:/opt/rotten-potatoes/mongodb-security:ro
+      # Dumpfilen (make mongo-dump / make mongo-load)
+      - ./database/mongodb/dump:/dumps
     healthcheck:
       # Starter replica settet første gang (rs.initiate) og er først healthy, når noden er PRIMARY
       # og kan skrive. Medlemmet hedder mongo:27017, så andre containere kan nå det.
@@ -79,6 +81,8 @@ services:
     volumes:
       - neo4j-data:/data
       - neo4j-logs:/logs
+      # Dumpfilen (make neo4j-dump / make neo4j-load)
+      - ./database/neo4j/dump:/dumps
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://localhost:7474 || exit 1"]
       interval: 10s

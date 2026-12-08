@@ -30,7 +30,7 @@ NEO4J_HOST ?= neo4j
 COUNT_TABLES = MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" timeout 20 mysql --connect-timeout=5 -h $(MYSQL_HOST) -u root -N -B \
 	-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$(MYSQL_DB)' AND table_type='BASE TABLE'"
 
-.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset integration-test
+.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset mongo-dump mongo-load neo4j-dump neo4j-load integration-test
 
 help: ## Viser tilgængelige kommandoer
 	@echo "Brug: make <target>"
@@ -53,6 +53,18 @@ mongo-users: ## Opretter/opdaterer MongoDB-brugere og roller (passwords fra .env
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 mongo-reset: ## Sletter MongoDB-databasen før en ny migrering: make mongo-reset CONFIRM=yes
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+mongo-dump: ## Dumper MongoDB-databasen til database/mongodb/dump/
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+mongo-load: ## Erstatter MongoDB-databasen med dumpet: make mongo-load CONFIRM=yes
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+neo4j-dump: ## Dumper Neo4j-databasen til database/neo4j/dump/ (Neo4j stoppes kortvarigt)
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
+
+neo4j-load: ## Erstatter Neo4j-databasen med dumpet: make neo4j-load CONFIRM=yes
 	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 restore: ## Restore NuGet dependencies
@@ -189,7 +201,7 @@ endif
 
 CONTAINER_TARGETS := help restore build clean db-status db-import db-apply mysql-users db-backup scaffold
 
-.PHONY: up down api migrator db-users mongo-users mongo-reset integration-test $(CONTAINER_TARGETS)
+.PHONY: up down api migrator db-users mongo-users mongo-reset mongo-dump mongo-load neo4j-dump neo4j-load integration-test $(CONTAINER_TARGETS)
 
 integration-test:
 	bash tests/integration/run.sh
@@ -227,6 +239,56 @@ ifeq ($(CONFIRM),yes)
 	@echo Færdig. Migrér igen med: make migrator TARGET=mongo
 else
 	@echo Sletter ALLE data i MongoDB-databasen $(MONGO_DB_NAME). Bekræft med: make mongo-reset CONFIRM=yes
+	@exit 2
+endif
+
+# Dumps til aflevering og hurtig opsætning uden migrator. Filerne ligger i projektmappen og er
+# monteret som /dumps i containerne (compose.yaml). MongoDB-brugere og Neo4j's login er ikke med.
+MONGO_ARCHIVE := rotten_potatoes.archive.gz
+MONGO_ROOT := -u $(MONGO_ROOT_USERNAME) -p $(MONGO_ROOT_PASSWORD) --authenticationDatabase admin
+# Ejer af dumpfilerne på Linux: din bruger (DEV_UID/DEV_GID i .env).
+DEV_OWNER := $(or $(DEV_UID),1000):$(or $(DEV_GID),1000)
+
+# mongodump køres som din bruger, så filen ejes af dig på Linux.
+mongo-dump:
+	@echo Dumper MongoDB-databasen $(MONGO_DB_NAME) til database/mongodb/dump/$(MONGO_ARCHIVE) ...
+	@docker compose exec -T -u $(DEV_OWNER) mongo mongodump --quiet $(MONGO_ROOT) --db $(MONGO_DB_NAME) --gzip --archive=/dumps/$(MONGO_ARCHIVE)
+	@echo Færdig.
+
+# Sletter databasen først, så ingen gamle dokumenter (fx id-tællere fra API'et) bliver tilbage.
+mongo-load:
+ifeq ($(CONFIRM),yes)
+	@echo Erstatter MongoDB-databasen $(MONGO_DB_NAME) med database/mongodb/dump/$(MONGO_ARCHIVE) ...
+	@docker compose exec -T mongo mongosh --quiet $(MONGO_ROOT) $(MONGO_DB_NAME) --eval "db.dropDatabase()"
+	@docker compose exec -T mongo mongorestore --quiet $(MONGO_ROOT) --nsInclude "$(MONGO_DB_NAME).*" --gzip --archive=/dumps/$(MONGO_ARCHIVE)
+	@echo Færdig. Opret API-konti, hvis de mangler: make mongo-users
+else
+	@echo Sletter ALLE data i MongoDB-databasen $(MONGO_DB_NAME) og indlæser dumpet. Bekræft med: make mongo-load CONFIRM=yes
+	@exit 2
+endif
+
+# Neo4j Community kan kun dumpe og indlæse en stoppet database. neo4j-admin køres derfor i en
+# midlertidig container med samme data-volume, og Neo4j startes igen bagefter. Den køres som root,
+# så den kan skrive i projektmappen på Linux; bagefter gives /data tilbage til brugeren neo4j og
+# dumpfilen til din bruger (DEV_OWNER; ignoreres, hvor Docker ikke understøtter chown).
+NEO4J_ADMIN := docker compose run --rm --no-deps --user root --entrypoint sh neo4j -c
+
+neo4j-dump:
+	@echo Stopper Neo4j og dumper databasen neo4j til database/neo4j/dump/neo4j.dump ...
+	docker compose stop neo4j
+	$(NEO4J_ADMIN) "neo4j-admin database dump neo4j --to-path=/dumps --overwrite-destination=true && chown -R neo4j:neo4j /data && { chown $(DEV_OWNER) /dumps/neo4j.dump 2>/dev/null || true; }"
+	docker compose up -d --wait neo4j
+	@echo Færdig.
+
+neo4j-load:
+ifeq ($(CONFIRM),yes)
+	@echo Stopper Neo4j og erstatter databasen neo4j med database/neo4j/dump/neo4j.dump ...
+	docker compose stop neo4j
+	$(NEO4J_ADMIN) "neo4j-admin database load neo4j --from-path=/dumps --overwrite-destination=true && chown -R neo4j:neo4j /data"
+	docker compose up -d --wait neo4j
+	@echo Færdig.
+else
+	@echo Sletter ALLE data i Neo4j-databasen neo4j og indlæser dumpet. Bekræft med: make neo4j-load CONFIRM=yes
 	@exit 2
 endif
 
