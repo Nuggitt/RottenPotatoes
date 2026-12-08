@@ -125,6 +125,10 @@ services:
       Neo4j__Username: neo4j
       Neo4j__Password: ${NEO4J_PASSWORD}
       Neo4j__Database: neo4j
+      # AI-berigelse (lokal Ollama, fx via Tailscale). Slået fra, hvis OLLAMA_ENABLED ikke er true.
+      Ollama__BaseUrl: ${OLLAMA_BASE_URL:-}
+      Ollama__Model: ${OLLAMA_MODEL:-}
+      Ollama__Enabled: ${OLLAMA_ENABLED:-false}
 
   api:
     <<: *dev

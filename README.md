@@ -121,6 +121,7 @@ make db-apply FILE=database/mysql/changes/03_archive_event_transaction.sql
 make db-apply FILE=database/mysql/changes/04_rating_average_triggers.sql
 make db-apply FILE=database/mysql/changes/05_series_average.sql
 make db-apply FILE=database/mysql/changes/06_rating_procedures.sql
+make db-apply FILE=database/mysql/changes/07_movie_review_summaries.sql
 make db-status                                                           # alle brugere skal stå som OK
 ```
 
@@ -133,6 +134,7 @@ make db-status                                                           # alle 
 | `changes/04_rating_average_triggers.sql` | Triggers, der genberegner `Movies.AverageRating`, når en rating rettes eller slettes (`AFTER UPDATE`/`AFTER DELETE`) |
 | `changes/05_series_average.sql` | Kolonnen `Series.AverageRating` og triggers (`AI_`/`AU_`/`AD_Ratings_UpdateSeriesAverage`), så serier har gemt gennemsnit som film. Udfylder også gennemsnittet for alle eksisterende film og serier |
 | `changes/06_rating_procedures.sql` | `AddMovieRating`/`AddSeriesRating` låser selv titlen (`SELECT ... FOR UPDATE`). Nye procedurer `UpdateRating`, `DeleteRating` og `LockRating` (ret/slet rating; Admin må slette andres). Triggers logger `RatingUpdated` og `RatingDeleted` i `UserActivity` |
+| `changes/07_movie_review_summaries.sql` | Tabellen `MovieReviewSummaries` til AI-genererede resuméer af en films anmeldelser (1:1 med `Movies`, slettes med filmen) |
 
 ## 6. Byg solution
 
@@ -215,6 +217,22 @@ I Compass kan aktive aktiviteter ses med `{ archivedAt: null }`, og arkiverede m
 
 På en allerede migreret graf: kør `make migrator TARGET=neo4j-schema` for at oprette indexet på
 `UserActivity.createdAt`. Aktive aktiviteter findes med `MATCH (a:UserActivity) WHERE a.archivedAt IS NULL RETURN a`.
+
+### AI-berigelse: resuméer af anmeldelser (MySQL)
+
+API'et kan lave et resumé af, hvad publikum roser og kritiserer ved en film. Det sender filmens titel,
+antal ratings, gennemsnit og de 25 nyeste anmeldelser (tekst og score, ingen brugeroplysninger) til en
+lokal Ollama-model og gemmer resultatet i `MovieReviewSummaries`.
+
+| Endpoint | Kræver | Gør |
+|---|---|---|
+| `POST /api/mysql/movies/{id}/review-summary` | `Admin` | Genererer et nyt resumé og erstatter det forrige |
+| `GET /api/mysql/movies/{id}/review-summary` | – | Læser det gemte resumé uden at kalde AI (404, hvis der ikke er et) |
+
+Opsætning i `.env`: `OLLAMA_BASE_URL` (fx `http://100.x.y.z:11434` via Tailscale), `OLLAMA_MODEL`
+(fx `qwen3.5:9b`) og `OLLAMA_ENABLED=true`. Pc'en med Ollama skal være tændt og på Tailscale.
+Med `OLLAMA_ENABLED=false` svarer `POST` 503, mens gemte resuméer stadig kan læses. En film uden
+anmeldelser giver 409. Kør ændringsscript 07 først (afsnit 5).
 
 ### Login og roller
 

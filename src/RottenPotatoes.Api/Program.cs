@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -7,6 +8,7 @@ using Neo4j.Driver;
 using RottenPotatoes.Api.Interfaces;
 using RottenPotatoes.Api.Security;
 using RottenPotatoes.Api.Services;
+using RottenPotatoes.Api.Services.Ai;
 using RottenPotatoes.Api.Services.Mongo;
 using RottenPotatoes.Api.Services.MySql;
 using RottenPotatoes.Api.Services.Neo4j;
@@ -41,6 +43,19 @@ builder.Services.AddKeyedScoped<IRatingService, Neo4jRatingService>(DatabaseName
 builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.MySql);
 builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
 builder.Services.AddKeyedScoped<IAuthService, Neo4jAuthService>(DatabaseNames.Neo4j);
+builder.Services.AddKeyedScoped<IMovieReviewSummaryService, MySqlMovieReviewSummaryService>(DatabaseNames.MySql);
+
+// AI-berigelse via Ollama (OLLAMA_* i .env). Uden URL eller med Enabled=false kaldes modellen aldrig.
+builder.Services.Configure<OllamaSettings>(builder.Configuration.GetSection("Ollama"));
+builder.Services.AddHttpClient<OllamaClient>((sp, client) =>
+{
+    var baseUrl = sp.GetRequiredService<IOptions<OllamaSettings>>().Value.BaseUrl.Trim();
+    if (Uri.TryCreate(baseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var uri))
+    {
+        client.BaseAddress = uri;
+    }
+    client.Timeout = TimeSpan.FromMinutes(3);
+});
 builder.Services.AddScoped<MongoIdGenerator>();
 builder.Services.AddScoped<MongoUserActivityLog>();
 builder.Services.AddSingleton(TimeProvider.System);

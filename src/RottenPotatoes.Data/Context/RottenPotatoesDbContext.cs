@@ -24,6 +24,8 @@ public partial class RottenPotatoesDbContext : DbContext
 
     public virtual DbSet<MovieRatingOverview> MovieRatingOverviews { get; set; }
 
+    public virtual DbSet<MovieReviewSummary> MovieReviewSummaries { get; set; }
+
     public virtual DbSet<Rating> Ratings { get; set; }
 
     public virtual DbSet<Review> Reviews { get; set; }
@@ -206,6 +208,22 @@ public partial class RottenPotatoesDbContext : DbContext
             entity.Property(e => e.AverageRating).HasPrecision(4, 2);
             entity.Property(e => e.MovieId).HasDefaultValueSql("'0'");
             entity.Property(e => e.Title).HasMaxLength(255);
+        });
+
+        modelBuilder.Entity<MovieReviewSummary>(entity =>
+        {
+            entity.HasKey(e => e.MovieId).HasName("PRIMARY");
+
+            entity.Property(e => e.MovieId).ValueGeneratedNever();
+            entity.Property(e => e.Criticism).HasColumnType("text");
+            entity.Property(e => e.GeneratedAt).HasColumnType("datetime");
+            entity.Property(e => e.Model).HasMaxLength(100);
+            entity.Property(e => e.Praise).HasColumnType("text");
+            entity.Property(e => e.Summary).HasColumnType("text");
+
+            entity.HasOne(d => d.Movie).WithOne(p => p.MovieReviewSummary)
+                .HasForeignKey<MovieReviewSummary>(d => d.MovieId)
+                .HasConstraintName("FK_MovieReviewSummaries_Movies");
         });
 
         modelBuilder.Entity<Rating>(entity =>

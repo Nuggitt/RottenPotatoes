@@ -14,6 +14,9 @@ public enum ServiceStatus
 
     /// <summary>403.</summary>
     Forbidden,
+
+    /// <summary>503: en ekstern afhængighed (fx Ollama) er slået fra eller svarer ikke.</summary>
+    Unavailable,
 }
 
 public record ServiceResult<T>(ServiceStatus Status, T? Value = default)
