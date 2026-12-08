@@ -237,10 +237,17 @@ lokal Ollama-model og gemmer resultatet i databasen. `{db}` er `mysql`, `mongodb
 
 Migratoren kopierer resuméerne fra MySQL. Resuméet slettes sammen med filmen i alle tre databaser.
 
-Opsætning i `.env`: `OLLAMA_BASE_URL` (fx `http://100.x.y.z:11434` via Tailscale), `OLLAMA_MODEL`
-(fx `qwen3.5:9b`) og `OLLAMA_ENABLED=true`. Pc'en med Ollama skal være tændt og på Tailscale.
-Med `OLLAMA_ENABLED=false` svarer `POST` 503, mens gemte resuméer stadig kan læses. En film uden
-anmeldelser giver 409.
+Opsætning i `.env`: `OLLAMA_BASE_URL`, `OLLAMA_MODEL` (fx `qwen3.5:9b`) og `OLLAMA_ENABLED=true`.
+API'et kører i Docker, så `localhost` peger på containeren og ikke på din pc:
+
+| Ollama kører | `OLLAMA_BASE_URL` |
+|---|---|
+| På din egen pc (`ollama serve`) | `http://host.docker.internal:11434` |
+| På en anden pc via Tailscale | `http://100.x.y.z:11434` (pc'en skal være tændt og på Tailscale) |
+
+Modellen skal være hentet (`ollama pull <model>`), og `make api` skal genstartes efter ændringer i `.env`.
+Med `OLLAMA_ENABLED=false` svarer `POST` 503, mens gemte resuméer stadig kan læses. Svarer Ollama
+ikke, giver `POST` også 503, og API-loggen viser årsagen. En film uden anmeldelser giver 409.
 
 ### Login og roller
 
