@@ -1,0 +1,32 @@
+# Udruller API'et til Azure App Service. Startes manuelt: GitHub -> Actions -> "Deploy API" -> Run workflow.
+# Opsætning (docs/cloud-deployment.md, trin 6):
+#   - Repository variable AZURE_WEBAPP_NAME: navnet på App Service-appen.
+#   - Repository secret AZURE_WEBAPP_PUBLISH_PROFILE: publish profile fra Azure-portalen.
+name: Deploy API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # Uden LFS: dumpfilerne skal ikke bruges, og de ville bruge af LFS-kvoten.
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish
+        run: dotnet publish src/RottenPotatoes.Api -c Release -o publish
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish

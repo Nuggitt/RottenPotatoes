@@ -18,7 +18,30 @@ SOLUTION := RottenPotatoes.sln
 API      := src/RottenPotatoes.Api
 DATA     := src/RottenPotatoes.Data
 MIGRATOR := src/RottenPotatoes.Migrator
-USERS_SQL := database/mysql/security/01_users_and_privileges.sql
+USERS_SQL  := database/mysql/security/01_users_and_privileges.sql
+BACKUP_SQL := database/mysql/security/02_backup_user.sql
+FULL_DUMP  := database/mysql/init/rotten_potatoes_full_dump.sql
+
+# Erstatter {{...}}-pladsholderne i brugerscripts med passwords fra miljøet. ${VAR-}: i skyen findes
+# RP_BACKUP_PASSWORD ikke (dens script køres kun lokalt); de krævede tjekkes med require-passwords.
+USER_PASSWORDS = -e "s|{{RP_API_PASSWORD}}|$${RP_API_PASSWORD-}|g" \
+	-e "s|{{RP_MIGRATOR_PASSWORD}}|$${RP_MIGRATOR_PASSWORD-}|g" \
+	-e "s|{{RP_BACKUP_PASSWORD}}|$${RP_BACKUP_PASSWORD-}|g" \
+	-e "s|{{RP_READER_PASSWORD}}|$${RP_READER_PASSWORD-}|g" \
+	-e "s|{{RP_CATALOG_READER_PASSWORD}}|$${RP_CATALOG_READER_PASSWORD-}|g"
+
+# $(call require-passwords,VARIABLER,FIL): stopper, hvis en variabel mangler eller har andre tegn
+# end bogstaver, tal og _ (passwords indsættes direkte i SQL og connection strings).
+require-passwords = for variable in $(1); do \
+	printenv "$$variable" | grep -Eqx '[A-Za-z0-9_]+' \
+		|| { echo "Sæt $$variable i $(2) med kun bogstaver, tal og _."; exit 2; }; \
+	done
+
+# Azure Database for MySQL: admin-forbindelse med TLS (værdier fra .env.cloud).
+AZURE_MYSQL = MYSQL_PWD="$$AZURE_MYSQL_ADMIN_PASSWORD" mysql -h "$$AZURE_MYSQL_HOST" -u "$$AZURE_MYSQL_ADMIN_USER" \
+	--ssl-mode=REQUIRED --default-character-set=utf8mb4
+# Azure-admin har ikke SUPER: DEFINER fjernes (objekterne ejes så af admin), og SQL_LOG_BIN kan ikke slås fra.
+FOR_AZURE := sed -E -e 's/DEFINER=`[^`]+`@`[^`]+`//g' -e '/SQL_LOG_BIN/d'
 
 MYSQL_HOST ?= mysql
 MYSQL_DB   := rotten_potatoes
@@ -30,7 +53,7 @@ NEO4J_HOST ?= neo4j
 COUNT_TABLES = MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" timeout 20 mysql --connect-timeout=5 -h $(MYSQL_HOST) -u root -N -B \
 	-e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$(MYSQL_DB)' AND table_type='BASE TABLE'"
 
-.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset mongo-dump mongo-load neo4j-dump neo4j-load integration-test
+.PHONY: help up down restore build clean db-status db-import db-apply db-users mysql-users db-backup scaffold api migrator mongo-users mongo-reset mongo-dump mongo-load neo4j-dump neo4j-load cloud-mysql cloud-migrate integration-test
 
 help: ## Viser tilgængelige kommandoer
 	@echo "Brug: make <target>"
@@ -129,18 +152,25 @@ db-apply: ## Kører et SQL-ændringsscript som root: make db-apply FILE=database
 	@echo "Færdig."
 
 mysql-users: ## Opretter/opdaterer kun MySQL-brugere (passwords fra .env)
-	@for variable in RP_API_PASSWORD RP_MIGRATOR_PASSWORD RP_BACKUP_PASSWORD RP_READER_PASSWORD RP_CATALOG_READER_PASSWORD; do \
-		printenv "$$variable" | grep -Eqx '[A-Za-z0-9_]+' \
-			|| { echo "Sæt $$variable i .env med kun bogstaver, tal og _ (se .env.example)."; exit 2; }; \
-	done
-	@echo "Opretter/opdaterer brugere fra $(USERS_SQL) som root ..."
-	@sed -e "s|{{RP_API_PASSWORD}}|$$RP_API_PASSWORD|g" \
-		-e "s|{{RP_MIGRATOR_PASSWORD}}|$$RP_MIGRATOR_PASSWORD|g" \
-		-e "s|{{RP_BACKUP_PASSWORD}}|$$RP_BACKUP_PASSWORD|g" \
-		-e "s|{{RP_READER_PASSWORD}}|$$RP_READER_PASSWORD|g" \
-		-e "s|{{RP_CATALOG_READER_PASSWORD}}|$$RP_CATALOG_READER_PASSWORD|g" "$(USERS_SQL)" \
-		| MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -h $(MYSQL_HOST) -u root
+	@$(call require-passwords,RP_API_PASSWORD RP_MIGRATOR_PASSWORD RP_BACKUP_PASSWORD RP_READER_PASSWORD RP_CATALOG_READER_PASSWORD,.env (se .env.example))
+	@echo "Opretter/opdaterer brugere fra $(USERS_SQL) og $(BACKUP_SQL) som root ..."
+	@sed $(USER_PASSWORDS) "$(USERS_SQL)" "$(BACKUP_SQL)" | MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -h $(MYSQL_HOST) -u root
 	@echo "Færdig. Kontrollér med: make db-status"
+
+cloud-mysql: ## Indlæser MySQL-dump, ændringer og brugere i Azure Database for MySQL: make cloud-mysql CONFIRM=yes
+	@for variable in AZURE_MYSQL_HOST AZURE_MYSQL_ADMIN_USER AZURE_MYSQL_ADMIN_PASSWORD; do \
+		[ -n "$$(printenv "$$variable")" ] || { echo "Sæt $$variable i .env.cloud (se .env.cloud.example)."; exit 2; }; \
+	done
+	@$(call require-passwords,RP_API_PASSWORD RP_MIGRATOR_PASSWORD RP_READER_PASSWORD RP_CATALOG_READER_PASSWORD,.env.cloud)
+	@echo "Indlæser $(FULL_DUMP) i $$AZURE_MYSQL_HOST ..."
+	@$(FOR_AZURE) "$(FULL_DUMP)" | $(AZURE_MYSQL)
+	@for script in database/mysql/changes/*.sql; do echo "  $$script"; $(FOR_AZURE) "$$script" | $(AZURE_MYSQL); done
+	@echo "Opretter/opdaterer brugere fra $(USERS_SQL) ..."
+	@sed $(USER_PASSWORDS) "$(USERS_SQL)" | $(AZURE_MYSQL)
+	@echo "Færdig."
+
+cloud-migrate: ## Migrerer til MongoDB Atlas og AuraDB (.env.cloud): make cloud-migrate [TARGET=mongo|neo4j]
+	@echo "'make $@' skal køres på værten, ikke inde i dev-containeren."; exit 2
 
 db-backup: ## Fuld backup af rotten_potatoes til backups/ (som rp_backup). Gendan: make db-import DUMP=<fil> CONFIRM=yes
 	@mkdir -p backups
@@ -201,7 +231,7 @@ endif
 
 CONTAINER_TARGETS := help restore build clean db-status db-import db-apply mysql-users db-backup scaffold
 
-.PHONY: up down api migrator db-users mongo-users mongo-reset mongo-dump mongo-load neo4j-dump neo4j-load integration-test $(CONTAINER_TARGETS)
+.PHONY: up down api migrator db-users mongo-users mongo-reset mongo-dump mongo-load neo4j-dump neo4j-load cloud-mysql cloud-migrate integration-test $(CONTAINER_TARGETS)
 
 integration-test:
 	bash tests/integration/run.sh
@@ -221,6 +251,20 @@ api:
 
 migrator:
 	docker compose run --rm migrator make migrator $(if $(TARGET),TARGET=$(TARGET))
+
+# Skyen: Compose-servicen "cloud" læser .env.cloud (se docs/cloud-deployment.md).
+CLOUD_ENV = $(if $(wildcard .env.cloud),,$(error .env.cloud mangler. Opret den med: cp .env.cloud.example .env.cloud))
+
+cloud-mysql:
+ifeq ($(CONFIRM),yes)
+	$(CLOUD_ENV)docker compose run --rm cloud make cloud-mysql
+else
+	@echo Erstatter databasen rotten_potatoes i Azure med MySQL-dumpet. Bekræft med: make cloud-mysql CONFIRM=yes
+	@exit 2
+endif
+
+cloud-migrate:
+	$(CLOUD_ENV)docker compose run --rm cloud make migrator $(if $(TARGET),TARGET=$(TARGET))
 
 db-users: mysql-users mongo-users
 

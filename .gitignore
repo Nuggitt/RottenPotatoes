@@ -1,5 +1,6 @@
 # Hemmeligheder
 .env
+.env.cloud
 
 # .NET build-output (værten: bin/ obj/, dev-containeren: .container-build/)
 bin/

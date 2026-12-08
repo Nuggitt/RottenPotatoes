@@ -15,13 +15,14 @@
 -- MySQL-porten er kun bundet til 127.0.0.1 på værten (compose.yaml).
 --
 -- Brugere, der ikke oprettes her:
---   root    Fuld administration: import, ændringsscripts, oprettelse af brugere.
---   rp_app  Oprettes af Docker (MYSQL_USER i .env) med alle rettigheder på databasen.
---           Bruges kun til udvikling (make scaffold), ikke af API eller migrator.
+--   root       Fuld administration: import, ændringsscripts, oprettelse af brugere.
+--   rp_app     Oprettes af Docker (MYSQL_USER i .env) med alle rettigheder på databasen.
+--              Bruges kun til udvikling (make scaffold), ikke af API eller migrator.
+--   rp_backup  Kun lokalt: 02_backup_user.sql (kræver SHOW_ROUTINE, som Azure-admin ikke har).
 --
 -- Kør scriptet efter ændringsscripts i database/mysql/changes/: rp_catalog_reader får rettigheder
 -- på tabellen MovieReviewSummaries fra ændring 07, og MySQL kan kun give tabelrettigheder på
--- tabeller, der findes.
+-- tabeller, der findes. Scriptet bruges både lokalt (make db-users) og i Azure (make cloud-mysql).
 
 
 -- 1. API'et: læse og skrive data, kalde procedurer og functions.
@@ -39,18 +40,7 @@ REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'rp_migrator'@'%';
 GRANT SELECT ON rotten_potatoes.* TO 'rp_migrator'@'%';
 
 
--- 3. Backup: det, mysqldump kræver for at dumpe tabeller, views, triggers, events
---    og procedures/functions (make db-backup). Kan ikke ændre data.
---    SHOW_ROUTINE er en global rettighed, der kun giver lov til at LÆSE definitionen
---    af procedures/functions (de er oprettet af root og ellers skjult for andre).
-CREATE USER IF NOT EXISTS 'rp_backup'@'%' IDENTIFIED BY '{{RP_BACKUP_PASSWORD}}';
-ALTER USER 'rp_backup'@'%' IDENTIFIED BY '{{RP_BACKUP_PASSWORD}}';
-REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'rp_backup'@'%';
-GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES ON rotten_potatoes.* TO 'rp_backup'@'%';
-GRANT SHOW_ROUTINE ON *.* TO 'rp_backup'@'%';
-
-
--- 4. Læsebruger: læser alle tabeller og views, men kan ikke ændre noget. Til rapporter og
+-- 3. Læsebruger: læser alle tabeller og views, men kan ikke ændre noget. Til rapporter og
 --    fejlsøgning. Ser også følsomme data (Users.Email, Users.PasswordHash, brugeraktivitet).
 CREATE USER IF NOT EXISTS 'rp_reader'@'%' IDENTIFIED BY '{{RP_READER_PASSWORD}}';
 ALTER USER 'rp_reader'@'%' IDENTIFIED BY '{{RP_READER_PASSWORD}}';
@@ -58,7 +48,7 @@ REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'rp_reader'@'%';
 GRANT SELECT ON rotten_potatoes.* TO 'rp_reader'@'%';
 
 
--- 5. Begrænset læser: kun kataloget (film, serier, personer, genrer, priser, streamingtjenester,
+-- 4. Begrænset læser: kun kataloget (film, serier, personer, genrer, priser, streamingtjenester,
 --    rating-views og AI-resuméer). Samme adgang som rp_mongo_catalog_reader i MongoDB.
 --    Ingen adgang til følsomme data:
 --      Users                              e-mail og password-hash
@@ -95,6 +85,5 @@ GRANT SELECT ON rotten_potatoes.MovieReviewSummaries TO 'rp_catalog_reader'@'%';
 -- Kontrol (kør som root):
 --   SHOW GRANTS FOR 'rp_api'@'%';
 --   SHOW GRANTS FOR 'rp_migrator'@'%';
---   SHOW GRANTS FOR 'rp_backup'@'%';
 --   SHOW GRANTS FOR 'rp_reader'@'%';
 --   SHOW GRANTS FOR 'rp_catalog_reader'@'%';

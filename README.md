@@ -133,7 +133,8 @@ make db-status                                                           # alle 
 
 | Script | Ændring |
 |---|---|
-| `security/01_users_and_privileges.sql` | Brugerne `rp_api`, `rp_migrator`, `rp_backup`, `rp_reader` og `rp_catalog_reader` (se afsnit 12). Køres med `make db-users`, der indsætter passwords fra `.env` |
+| `security/01_users_and_privileges.sql` | Brugerne `rp_api`, `rp_migrator`, `rp_reader` og `rp_catalog_reader` (se afsnit 12). Bruges både lokalt og i Azure |
+| `security/02_backup_user.sql` | Brugeren `rp_backup` (kun lokalt; Azure-admin kan ikke give `SHOW_ROUTINE`). Begge scripts køres af `make db-users`, der indsætter passwords fra `.env` |
 | `changes/01_user_activity_triggers.sql` | Triggers, der logger hver ny rating og hvert nyt review i `UserActivity` (`Rating`, `Review`) |
 | `changes/02_roles.sql` | Tabellen `Roles` (`User`, `Admin`), kolonnen `Users.RoleId` og admin-brugeren (se afsnit 8) |
 | `changes/03_archive_event_transaction.sql` | Eventet `ArchiveOldUserActivity` flytter gammel aktivitet til arkivet i én transaktion (alt eller intet) |
@@ -397,13 +398,13 @@ Der er bevidst ingen make-kommando, som sletter volumes. Brug kun `docker compos
 - Passwords ligger kun i `.env` og når .NET via miljøvariabler (`ConnectionStrings__RottenPotatoes` osv.). `appsettings.json` indeholder ingen hemmeligheder.
 - Databaseportene bindes kun til `127.0.0.1`.
 - SQL injection: brug EF Core LINQ eller `FromSql`/`ExecuteSql` med interpolerede parametre. Byg aldrig SQL med strengsammensætning. I Neo4j bruges Cypher-parametre (`$id`).
-- **Mindst mulige rettigheder:** hvert program har sin egen MySQL-bruger (`database/mysql/security/01_users_and_privileges.sql`, oprettes med `make db-users`):
+- **Mindst mulige rettigheder:** hvert program har sin egen MySQL-bruger (`database/mysql/security/`, oprettes med `make db-users`):
 
 | Bruger | Rettigheder på `rotten_potatoes` | Bruges af |
 |---|---|---|
 | `rp_api` | `SELECT, INSERT, UPDATE, DELETE, EXECUTE`. Ingen `CREATE`, `ALTER`, `DROP` eller `TRIGGER` | API'et |
 | `rp_migrator` | Kun `SELECT` | Migratoren |
-| `rp_backup` | `SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES` + global `SHOW_ROUTINE` | `make db-backup` |
+| `rp_backup` | `SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES` + global `SHOW_ROUTINE` | `make db-backup` (kun lokalt) |
 | `rp_reader` | Kun `SELECT` på alle tabeller og views, inklusive `Users` | Læseadgang til rapporter og fejlsøgning |
 | `rp_catalog_reader` | `SELECT` på film, serier, personer, genrer, priser, streamingtjenester, junction-tabellerne, rating-views og `MovieReviewSummaries`. Ingen adgang til `Users`, `Ratings`, `Reviews`, `UserActivity`, `UserActivityArchive` og `Roles` | Begrænset læseadgang uden følsomme data (som `rp_mongo_catalog_reader`) |
 | `rp_app` | Alle (oprettes af Docker) | Kun udvikling (`make scaffold`) |
@@ -448,6 +449,19 @@ Gendan fra en backup. Det overskriver den nuværende database, så tag en ny bac
 make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 ```
 
+## 14. Cloud-deployment
+
+API'et kører i Azure App Service med Azure Database for MySQL, MongoDB Atlas og Neo4j AuraDB Free.
+Trin-for-trin-guide, arkitektur og begrænsninger: [`docs/cloud-deployment.md`](docs/cloud-deployment.md).
+
+```bash
+cp .env.cloud.example .env.cloud   # forbindelser og passwords til skyen (git-ignoreret)
+make cloud-mysql CONFIRM=yes       # MySQL-dump, ændringsscripts og brugere i Azure
+make cloud-migrate                 # Azure MySQL -> Atlas og AuraDB (Neo4j: kun 80.000 ratings, se guiden)
+```
+
+API'et udrulles med GitHub Actions (*Actions → Deploy API*). Swagger UI er også slået til i skyen.
+
 ## Fælles kommandoer
 
 | Kommando | Funktion |
@@ -469,6 +483,7 @@ make db-import DUMP=backups/rotten_potatoes_<dato_tid>.sql CONFIRM=yes
 | `make mongo-reset CONFIRM=yes` | Slet MongoDB-databasen før en ny migrering |
 | `make mongo-load CONFIRM=yes` / `make neo4j-load CONFIRM=yes` | Erstat MongoDB/Neo4j med dumpet fra repoet |
 | `make mongo-dump` / `make neo4j-dump` | Dump MongoDB/Neo4j til `database/*/dump/` |
+| `make cloud-mysql CONFIRM=yes` / `make cloud-migrate` | Indlæs og migrér data i skyen (`.env.cloud`, se afsnit 14) |
 
 Generelle udviklingskommandoer kan også køres med `docker compose run --rm dev make <target>`.
 Brug `make api` og `make migrator` fra værten, så de får hver sin MongoDB-konto.

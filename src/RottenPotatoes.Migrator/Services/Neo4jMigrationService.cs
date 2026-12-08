@@ -38,16 +38,31 @@ public class Neo4jMigrationService : INeo4jMigrationService
     private readonly IDriver _driver;
     private readonly string _databaseName;
 
+    /// <summary>
+    /// Neo4j:MaxRatings: migrér kun de første N ratings (efter id) og deres reviews. Bruges kun til
+    /// AuraDB Free i skyen (højst 200.000 noder og 400.000 relationer); lokalt migreres alt.
+    /// </summary>
+    private readonly int? _maxRatings;
+
     public Neo4jMigrationService(IMySqlDataReader reader, IDriver driver, IConfiguration configuration)
     {
         _reader = reader;
         _driver = driver;
         _databaseName = configuration["Neo4j:Database"] ?? "neo4j";
+        _maxRatings = configuration["Neo4j:MaxRatings"] is { Length: > 0 } value
+            ? int.TryParse(value, out var max) && max > 0
+                ? max
+                : throw new InvalidOperationException($"Neo4j:MaxRatings skal være et positivt heltal, ikke '{value}'.")
+            : null;
     }
 
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
         Console.WriteLine($"Neo4j: migrerer til databasen '{_databaseName}' ...");
+        if (_maxRatings is { } max)
+        {
+            Console.WriteLine($"  Neo4j:MaxRatings = {max}: kun de første {max} ratings (efter id) og deres reviews migreres.");
+        }
 
         await EnsureNoExistingDataAsync();
         await CreateConstraintsAsync();
@@ -186,8 +201,9 @@ public class Neo4jMigrationService : INeo4jMigrationService
 
         await foreach (var batch in _reader.GetRatingsWithReviewsInBatchesAsync(BatchSize, cancellationToken))
         {
-            var ratingRows = batch.Select(Neo4jMappings.ToRow).ToList();
-            var reviewRows = batch.Where(r => r.Review is not null).Select(r => Neo4jMappings.ToRow(r.Review!)).ToList();
+            var selected = _maxRatings is { } max ? batch.Take(max - ratings).ToList() : batch;
+            var ratingRows = selected.Select(Neo4jMappings.ToRow).ToList();
+            var reviewRows = selected.Where(r => r.Review is not null).Select(r => Neo4jMappings.ToRow(r.Review!)).ToList();
 
             // (User)-[:GAVE]->(Rating)
             await RunAndVerifyAsync(
@@ -232,6 +248,11 @@ public class Neo4jMigrationService : INeo4jMigrationService
             ratings += ratingRows.Count;
             reviews += reviewRows.Count;
             Console.WriteLine($"  Rating: {ratings} ...");
+
+            if (ratings == _maxRatings)
+            {
+                break;
+            }
         }
 
         Console.WriteLine($"  Rating: {ratings} noder (+ GAVE og RATES)");

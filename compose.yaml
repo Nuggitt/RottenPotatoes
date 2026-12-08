@@ -157,6 +157,17 @@ services:
       <<: *dev-environment
       ConnectionStrings__MongoDb: "mongodb://rp_mongo_migrator:${RP_MONGO_MIGRATOR_PASSWORD:?Sæt RP_MONGO_MIGRATOR_PASSWORD i .env}@mongo:27017/${MONGO_DATABASE:-RottenPotatoes}"
 
+  # Opsætning af skyen (make cloud-mysql / make cloud-migrate). Alle forbindelser og passwords
+  # kommer fra .env.cloud (se .env.cloud.example og docs/cloud-deployment.md), ikke fra .env.
+  cloud:
+    <<: *dev
+    env_file:
+      - path: .env.cloud
+        required: false
+    environment:
+      RP_DEV_CONTAINER: "1"
+      DOTNET_ENVIRONMENT: Production
+
 volumes:
   mysql-data:
   mongo-data:
