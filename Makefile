@@ -71,7 +71,8 @@ db-status: ## Kontrollerer forbindelsen til MySQL, MongoDB og Neo4j
 		echo "MySQL:   OK  ($(MYSQL_DB): $$tables tabeller)"; \
 	else echo "MySQL:   FEJL (svarer ikke på $(MYSQL_HOST):3306; kører den, eller importerer den stadig dumpet? Se: docker compose ps)"; ok=0; mysql_up=0; fi; \
 	if [ $$mysql_up -eq 1 ]; then \
-		for login in "$$MYSQL_USER:$$MYSQL_PASSWORD" "rp_api:$$RP_API_PASSWORD" "rp_migrator:$$RP_MIGRATOR_PASSWORD" "rp_backup:$$RP_BACKUP_PASSWORD"; do \
+		for login in "$$MYSQL_USER:$$MYSQL_PASSWORD" "rp_api:$$RP_API_PASSWORD" "rp_migrator:$$RP_MIGRATOR_PASSWORD" "rp_backup:$$RP_BACKUP_PASSWORD" \
+			"rp_reader:$$RP_READER_PASSWORD" "rp_catalog_reader:$$RP_CATALOG_READER_PASSWORD"; do \
 			user=$${login%%:*}; password=$${login#*:}; \
 			if MYSQL_PWD="$$password" timeout 20 mysql --connect-timeout=5 -h $(MYSQL_HOST) -u "$$user" -N -B -e "SELECT 1" $(MYSQL_DB) >/dev/null 2>&1; then \
 				echo "MySQL:   OK  (bruger $$user)"; \
@@ -116,10 +117,16 @@ db-apply: ## Kører et SQL-ændringsscript som root: make db-apply FILE=database
 	@echo "Færdig."
 
 mysql-users: ## Opretter/opdaterer kun MySQL-brugere (passwords fra .env)
+	@for variable in RP_API_PASSWORD RP_MIGRATOR_PASSWORD RP_BACKUP_PASSWORD RP_READER_PASSWORD RP_CATALOG_READER_PASSWORD; do \
+		printenv "$$variable" | grep -Eqx '[A-Za-z0-9_]+' \
+			|| { echo "Sæt $$variable i .env med kun bogstaver, tal og _ (se .env.example)."; exit 2; }; \
+	done
 	@echo "Opretter/opdaterer brugere fra $(USERS_SQL) som root ..."
 	@sed -e "s|{{RP_API_PASSWORD}}|$$RP_API_PASSWORD|g" \
 		-e "s|{{RP_MIGRATOR_PASSWORD}}|$$RP_MIGRATOR_PASSWORD|g" \
-		-e "s|{{RP_BACKUP_PASSWORD}}|$$RP_BACKUP_PASSWORD|g" "$(USERS_SQL)" \
+		-e "s|{{RP_BACKUP_PASSWORD}}|$$RP_BACKUP_PASSWORD|g" \
+		-e "s|{{RP_READER_PASSWORD}}|$$RP_READER_PASSWORD|g" \
+		-e "s|{{RP_CATALOG_READER_PASSWORD}}|$$RP_CATALOG_READER_PASSWORD|g" "$(USERS_SQL)" \
 		| MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -h $(MYSQL_HOST) -u root
 	@echo "Færdig. Kontrollér med: make db-status"
 

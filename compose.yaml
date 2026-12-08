@@ -115,6 +115,10 @@ services:
       RP_API_PASSWORD: ${RP_API_PASSWORD:?Sæt RP_API_PASSWORD i .env (se .env.example)}
       RP_MIGRATOR_PASSWORD: ${RP_MIGRATOR_PASSWORD:?Sæt RP_MIGRATOR_PASSWORD i .env (se .env.example)}
       RP_BACKUP_PASSWORD: ${RP_BACKUP_PASSWORD:?Sæt RP_BACKUP_PASSWORD i .env (se .env.example)}
+      # Kun til make db-users og db-status. Ikke påkrævet her, så andre kommandoer virker uden dem;
+      # make mysql-users stopper med en besked, hvis de mangler.
+      RP_READER_PASSWORD: ${RP_READER_PASSWORD:-}
+      RP_CATALOG_READER_PASSWORD: ${RP_CATALOG_READER_PASSWORD:-}
       NEO4J_PASSWORD: ${NEO4J_PASSWORD}
       # Bruges af .NET-konfigurationen. Hvert program har sin egen MySQL-bruger
       # (database/mysql/security/01_users_and_privileges.sql, oprettes med make db-users).

@@ -111,10 +111,10 @@ make db-import DUMP=database/mysql/init/rotten_potatoes_full_dump.sql CONFIRM=ye
 
 ### Database-brugere og ændringer fra Mandatory 2
 
-Kør disse efter hver import eller nulstilling. De kan køres igen uden at ændre data:
+Kør disse efter hver import eller nulstilling. De kan køres igen uden at ændre data. Kør `make db-users`
+efter ændringsscripts, da læsebrugeren `rp_catalog_reader` får adgang til tabellen fra ændring 07:
 
 ```bash
-make db-users                                                         # MySQL- og MongoDB-brugere med mindst mulige rettigheder
 make db-apply FILE=database/mysql/changes/01_user_activity_triggers.sql  # ændringsscripts i nummerorden
 make db-apply FILE=database/mysql/changes/02_roles.sql
 make db-apply FILE=database/mysql/changes/03_archive_event_transaction.sql
@@ -122,12 +122,13 @@ make db-apply FILE=database/mysql/changes/04_rating_average_triggers.sql
 make db-apply FILE=database/mysql/changes/05_series_average.sql
 make db-apply FILE=database/mysql/changes/06_rating_procedures.sql
 make db-apply FILE=database/mysql/changes/07_movie_review_summaries.sql
+make db-users                                                         # MySQL- og MongoDB-brugere med mindst mulige rettigheder
 make db-status                                                           # alle brugere skal stå som OK
 ```
 
 | Script | Ændring |
 |---|---|
-| `security/01_users_and_privileges.sql` | Brugerne `rp_api`, `rp_migrator` og `rp_backup` (se afsnit 12). Køres med `make db-users`, der indsætter passwords fra `.env` |
+| `security/01_users_and_privileges.sql` | Brugerne `rp_api`, `rp_migrator`, `rp_backup`, `rp_reader` og `rp_catalog_reader` (se afsnit 12). Køres med `make db-users`, der indsætter passwords fra `.env` |
 | `changes/01_user_activity_triggers.sql` | Triggers, der logger hver ny rating og hvert nyt review i `UserActivity` (`Rating`, `Review`) |
 | `changes/02_roles.sql` | Tabellen `Roles` (`User`, `Admin`), kolonnen `Users.RoleId` og admin-brugeren (se afsnit 8) |
 | `changes/03_archive_event_transaction.sql` | Eventet `ArchiveOldUserActivity` flytter gammel aktivitet til arkivet i én transaktion (alt eller intet) |
@@ -383,6 +384,8 @@ Der er bevidst ingen make-kommando, som sletter volumes. Brug kun `docker compos
 | `rp_api` | `SELECT, INSERT, UPDATE, DELETE, EXECUTE`. Ingen `CREATE`, `ALTER`, `DROP` eller `TRIGGER` | API'et |
 | `rp_migrator` | Kun `SELECT` | Migratoren |
 | `rp_backup` | `SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES` + global `SHOW_ROUTINE` | `make db-backup` |
+| `rp_reader` | Kun `SELECT` på alle tabeller og views, inklusive `Users` | Læseadgang til rapporter og fejlsøgning |
+| `rp_catalog_reader` | `SELECT` på film, serier, personer, genrer, priser, streamingtjenester, junction-tabellerne, rating-views og `MovieReviewSummaries`. Ingen adgang til `Users`, `Ratings`, `Reviews`, `UserActivity`, `UserActivityArchive` og `Roles` | Begrænset læseadgang uden følsomme data (som `rp_mongo_catalog_reader`) |
 | `rp_app` | Alle (oprettes af Docker) | Kun udvikling (`make scaffold`) |
 | `root` | Alt | Administration (`db-import`, `db-apply`, `db-users`) |
 

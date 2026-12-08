@@ -15,9 +15,13 @@
 -- MySQL-porten er kun bundet til 127.0.0.1 på værten (compose.yaml).
 --
 -- Brugere, der ikke oprettes her:
---   root    Administration: import, ændringsscripts, oprettelse af brugere.
+--   root    Fuld administration: import, ændringsscripts, oprettelse af brugere.
 --   rp_app  Oprettes af Docker (MYSQL_USER i .env) med alle rettigheder på databasen.
 --           Bruges kun til udvikling (make scaffold), ikke af API eller migrator.
+--
+-- Kør scriptet efter ændringsscripts i database/mysql/changes/: rp_catalog_reader får rettigheder
+-- på tabellen MovieReviewSummaries fra ændring 07, og MySQL kan kun give tabelrettigheder på
+-- tabeller, der findes.
 
 
 -- 1. API'et: læse og skrive data, kalde procedurer og functions.
@@ -46,7 +50,51 @@ GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES ON rotten_potatoes.* TO 'rp
 GRANT SHOW_ROUTINE ON *.* TO 'rp_backup'@'%';
 
 
+-- 4. Læsebruger: læser alle tabeller og views, men kan ikke ændre noget. Til rapporter og
+--    fejlsøgning. Ser også følsomme data (Users.Email, Users.PasswordHash, brugeraktivitet).
+CREATE USER IF NOT EXISTS 'rp_reader'@'%' IDENTIFIED BY '{{RP_READER_PASSWORD}}';
+ALTER USER 'rp_reader'@'%' IDENTIFIED BY '{{RP_READER_PASSWORD}}';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'rp_reader'@'%';
+GRANT SELECT ON rotten_potatoes.* TO 'rp_reader'@'%';
+
+
+-- 5. Begrænset læser: kun kataloget (film, serier, personer, genrer, priser, streamingtjenester,
+--    rating-views og AI-resuméer). Samme adgang som rp_mongo_catalog_reader i MongoDB.
+--    Ingen adgang til følsomme data:
+--      Users                              e-mail og password-hash
+--      Ratings, Reviews                   knytter hver vurdering til en bruger
+--      UserActivity, UserActivityArchive  hvornår hver bruger var aktiv
+--      Roles                              hvilke roller systemet har
+--    MySQL har ingen "alt undtagen", så hver tabel gives for sig. Rating-views beregnes som
+--    deres definer (SQL SECURITY DEFINER) og viser kun gennemsnit og antal, ikke hvem der ratede.
+CREATE USER IF NOT EXISTS 'rp_catalog_reader'@'%' IDENTIFIED BY '{{RP_CATALOG_READER_PASSWORD}}';
+ALTER USER 'rp_catalog_reader'@'%' IDENTIFIED BY '{{RP_CATALOG_READER_PASSWORD}}';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.Movies TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.Series TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.Actors TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.Directors TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.Genres TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.Awards TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.StreamingServices TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieActors TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieDirectors TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieGenres TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieAwards TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieStreamingServices TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.SeriesActors TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.SeriesDirectors TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.SeriesGenres TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.SeriesAwards TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.SeriesStreamingServices TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieRatingOverview TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.SeriesRatingOverview TO 'rp_catalog_reader'@'%';
+GRANT SELECT ON rotten_potatoes.MovieReviewSummaries TO 'rp_catalog_reader'@'%';
+
+
 -- Kontrol (kør som root):
 --   SHOW GRANTS FOR 'rp_api'@'%';
 --   SHOW GRANTS FOR 'rp_migrator'@'%';
 --   SHOW GRANTS FOR 'rp_backup'@'%';
+--   SHOW GRANTS FOR 'rp_reader'@'%';
+--   SHOW GRANTS FOR 'rp_catalog_reader'@'%';

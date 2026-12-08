@@ -264,6 +264,16 @@ END$$
 
 DELIMITER ;
 
+CREATE VIEW MovieRatingOverview AS
+SELECT m.Id AS MovieId, m.Title AS Title, GetAverageMovieRating(m.Id) AS AverageRating,
+       (SELECT COUNT(0) FROM Ratings r WHERE r.MovieId = m.Id) AS NumberOfRatings
+FROM Movies m;
+
+CREATE VIEW SeriesRatingOverview AS
+SELECT s.Id AS SeriesId, s.Title AS Title, GetAverageSeriesRating(s.Id) AS AverageRating,
+       (SELECT COUNT(0) FROM Ratings r WHERE r.SeriesId = s.Id) AS NumberOfRatings
+FROM Series s;
+
 INSERT INTO Movies (Id, Title, Duration, Language) VALUES (100, 'Migrated fixture movie', 90, 'English');
 INSERT INTO Genres (Id, Name) VALUES (1, 'Drama');
 INSERT INTO MovieGenres (MovieId, GenreId) VALUES (100, 1);

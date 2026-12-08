@@ -31,10 +31,10 @@ trap 'exit 143' TERM
 
 compose up -d --wait --wait-timeout 60 mysql mongo neo4j
 compose run --rm -T dev bash -ec '
-    make mysql-users
     for script in database/mysql/changes/*.sql; do
         make db-apply "FILE=$script"
     done
+    make mysql-users
 '
 compose exec -T mongo mongosh --quiet --nodb --file /opt/rotten-potatoes/mongodb-security/01_users_and_privileges.js
 compose run --rm -T migrator
