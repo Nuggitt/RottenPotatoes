@@ -218,21 +218,29 @@ I Compass kan aktive aktiviteter ses med `{ archivedAt: null }`, og arkiverede m
 På en allerede migreret graf: kør `make migrator TARGET=neo4j-schema` for at oprette indexet på
 `UserActivity.createdAt`. Aktive aktiviteter findes med `MATCH (a:UserActivity) WHERE a.archivedAt IS NULL RETURN a`.
 
-### AI-berigelse: resuméer af anmeldelser (MySQL)
+### AI-berigelse: resuméer af anmeldelser
 
 API'et kan lave et resumé af, hvad publikum roser og kritiserer ved en film. Det sender filmens titel,
 antal ratings, gennemsnit og de 25 nyeste anmeldelser (tekst og score, ingen brugeroplysninger) til en
-lokal Ollama-model og gemmer resultatet i `MovieReviewSummaries`.
+lokal Ollama-model og gemmer resultatet i databasen. `{db}` er `mysql`, `mongodb` eller `neo4j`.
 
 | Endpoint | Kræver | Gør |
 |---|---|---|
-| `POST /api/mysql/movies/{id}/review-summary` | `Admin` | Genererer et nyt resumé og erstatter det forrige |
-| `GET /api/mysql/movies/{id}/review-summary` | – | Læser det gemte resumé uden at kalde AI (404, hvis der ikke er et) |
+| `POST /api/{db}/movies/{id}/review-summary` | `Admin` | Genererer et nyt resumé og erstatter det forrige |
+| `GET /api/{db}/movies/{id}/review-summary` | – | Læser det gemte resumé uden at kalde AI (404, hvis der ikke er et) |
+
+| Database | Gemmes som |
+|---|---|
+| MySQL | Tabellen `MovieReviewSummaries` (ændringsscript 07, afsnit 5) |
+| MongoDB | Feltet `reviewSummary` indlejret i filmdokumentet |
+| Neo4j | `(Movie)-[:HAS_REVIEW_SUMMARY]->(ReviewSummary)` |
+
+Migratoren kopierer resuméerne fra MySQL. Resuméet slettes sammen med filmen i alle tre databaser.
 
 Opsætning i `.env`: `OLLAMA_BASE_URL` (fx `http://100.x.y.z:11434` via Tailscale), `OLLAMA_MODEL`
 (fx `qwen3.5:9b`) og `OLLAMA_ENABLED=true`. Pc'en med Ollama skal være tændt og på Tailscale.
 Med `OLLAMA_ENABLED=false` svarer `POST` 503, mens gemte resuméer stadig kan læses. En film uden
-anmeldelser giver 409. Kør ændringsscript 07 først (afsnit 5).
+anmeldelser giver 409.
 
 ### Login og roller
 

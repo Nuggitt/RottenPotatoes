@@ -38,6 +38,17 @@ public static class MongoMappings
         Directors = movie.Directors.OrderBy(d => d.Id).Select(d => Person(d.Id, d.Name, d.DateOfBirth, d.Biography)).ToList(),
         Awards = movie.Awards.OrderBy(a => a.Id).Select(a => Named(a.Id, a.Name)).ToList(),
         StreamingServices = movie.StreamingServices.OrderBy(s => s.Id).Select(s => Named(s.Id, s.Name)).ToList(),
+        ReviewSummary = movie.MovieReviewSummary is { } summary ? ToDocument(summary) : null,
+    };
+
+    private static EmbeddedReviewSummary ToDocument(MovieReviewSummary summary) => new()
+    {
+        Summary = summary.Summary,
+        Praise = summary.Praise,
+        Criticism = summary.Criticism,
+        ReviewCount = checked((int)summary.ReviewCount),
+        Model = summary.Model,
+        GeneratedAt = Utc(summary.GeneratedAt),
     };
 
     public static SeriesDocument ToDocument(Series series, decimal averageRating) => new()

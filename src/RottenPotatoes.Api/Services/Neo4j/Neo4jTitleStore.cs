@@ -119,6 +119,10 @@ public sealed class Neo4jTitleStore(Neo4jTransactions transactions)
                 OPTIONAL MATCH (rating)-[:HAS_REVIEW]->(review:Review)
                 DETACH DELETE rating, review
             }
+            CALL (title) {
+                OPTIONAL MATCH (title)-[:HAS_REVIEW_SUMMARY]->(summary:ReviewSummary)
+                DETACH DELETE summary
+            }
             DETACH DELETE title
             RETURN count(*) > 0 AS found
             """, new { titleId = (long)id }, cancellationToken);

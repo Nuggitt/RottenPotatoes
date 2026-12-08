@@ -78,6 +78,17 @@ public static class Neo4jMappings
         ["ratingId"] = (long)review.RatingId, // kun til edgen (Rating)-[:HAS_REVIEW]->(Review)
     };
 
+    public static Dictionary<string, object?> ToRow(MovieReviewSummary summary) => new()
+    {
+        ["summary"] = summary.Summary,
+        ["praise"] = summary.Praise,
+        ["criticism"] = summary.Criticism,
+        ["reviewCount"] = (long)summary.ReviewCount,
+        ["model"] = summary.Model,
+        ["generatedAt"] = IsoDateTime(summary.GeneratedAt),
+        ["movieId"] = (long)summary.MovieId, // kun til edgen (Movie)-[:HAS_REVIEW_SUMMARY]->(ReviewSummary)
+    };
+
     public static Dictionary<string, object?> ToRow(UserActivity activity) => new()
     {
         ["id"] = (long)activity.Id,

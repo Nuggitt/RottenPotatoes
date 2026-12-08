@@ -35,6 +35,7 @@ Markeringer:
 | MovieGenres / SeriesGenres | MovieId/SeriesId, GenreId | junction (M:N) |
 | MovieAwards / SeriesAwards | MovieId/SeriesId, AwardId | junction (M:N) |
 | MovieStreamingServices / SeriesStreamingServices | MovieId/SeriesId, StreamingServiceId | junction (M:N) |
+| **MovieReviewSummaries** (ændring 07) | MovieId, Summary, Praise, Criticism, ReviewCount, Model, GeneratedAt | PK + FK Movies (1:1, ON DELETE CASCADE). AI-resumé af filmens anmeldelser |
 
 MySQL-views: `MovieRatingOverview`, `SeriesRatingOverview`. Data kopieres ikke; tilsvarende MongoDB-views oprettes nedenfor.
 
@@ -66,6 +67,7 @@ Id'er gemmes som int32, decimaler som Decimal128 og datoer som UTC.
 | `directors[]` {id, name, dateOfBirth, biography} | embedded | MovieDirectors ⋈ Directors |
 | `awards[]` {id, name} | embedded | MovieAwards ⋈ Awards |
 | `streamingServices[]` {id, name} | embedded | MovieStreamingServices ⋈ StreamingServices |
+| `reviewSummary` {summary, praise, criticism, reviewCount, model, generatedAt} | embedded (valgfri) | MovieReviewSummaries (ændring 07). Udelades, hvis filmen ikke har et AI-resumé. Indlejret, da resuméet hører til én film og slettes med den |
 
 ### series
 
@@ -186,6 +188,7 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 | Rating | Én `Rating`-node pr. brugers rating | Bevarer *hvem* der ratede *hvad*, så grafen kan svare på anbefalingsspørgsmål. Node frem for edge, fordi et review hører til en bestemt rating |
 | Review | Egen node (`HAS_REVIEW`) | Egen identitet og egne tidsstempler. Giver plads til fx likes og kommentarer på reviews uden at ændre modellen |
 | `averageRating` | Gemmes **ikke** | Beregnes i Cypher: `MATCH (m:Movie {id: $id})<-[:RATES]-(r:Rating) RETURN avg(r.score)`. Kan derfor ikke blive forældet |
+| AI-resumé | Egen node `ReviewSummary` (`HAS_REVIEW_SUMMARY`) | Holder de lange tekster ude af `Movie`-noden. Højst ét pr. film: API'et skriver det med `MERGE`, mens filmen er låst, og sletter det sammen med filmen |
 | User | `id`, `username`, `email`, `passwordHash`, `role` og normaliserede opslag | Eksisterende PBKDF2-hashes giver login uden MySQL. Hashes returneres ikke fra API'et. `role` er en property, da hver bruger har præcis én rolle |
 | Lange tekster | `resume`, `biography` og `content` migreres | Komplet alternativ til MySQL. Neo4j gemmer lange strenge separat fra graf-strukturen |
 | Retning | Subjekt → verbum → objekt | Fx "Actor ACTED_IN Movie". Neo4j kan følge edges lige hurtigt begge veje |
@@ -205,6 +208,7 @@ Community Edition har kun databasen `neo4j`, så migratoren skriver dertil. Desi
 | StreamingService | StreamingServices | `id, name` | `streaming_service_id_unique` |
 | Rating | Ratings | `id, score, createdAt` | `rating_id_unique` |
 | Review | Reviews | `id, content, createdAt` | `review_id_unique` |
+| ReviewSummary | MovieReviewSummaries | `summary, praise, criticism, reviewCount, model, generatedAt` | – (findes via filmen) |
 | UserActivity | UserActivity + UserActivityArchive | `id, activityType, createdAt, archivedAt` (kun arkiverede) | `user_activity_id_unique` |
 
 Null-værdier gemmes ikke i Neo4j; propertyen findes så bare ikke på noden.
@@ -235,6 +239,7 @@ Noder slettes ikke. Indexet `user_activity_created_at` gør opslaget på `create
 | Ratings.UserId → Users | `(User)-[:GAVE]->(Rating)` | – |
 | Ratings.MovieId / SeriesId → Movies / Series | `(Rating)-[:RATES]->(Movie\|Series)` | – |
 | Reviews.RatingId → Ratings | `(Rating)-[:HAS_REVIEW]->(Review)` | – |
+| MovieReviewSummaries.MovieId → Movies | `(Movie)-[:HAS_REVIEW_SUMMARY]->(ReviewSummary)` | – |
 | UserActivity.UserId / UserActivityArchive.UserId → Users | `(User)-[:PERFORMED]->(UserActivity)` | – |
 
 ```mermaid
@@ -253,5 +258,6 @@ graph LR
   Rating -- RATES --> Movie
   Rating -- RATES --> Series
   Rating -- HAS_REVIEW --> Review
+  Movie -- HAS_REVIEW_SUMMARY --> ReviewSummary
   User -- PERFORMED --> UserActivity
 ```

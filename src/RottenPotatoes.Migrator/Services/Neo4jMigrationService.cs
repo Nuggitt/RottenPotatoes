@@ -136,6 +136,24 @@ public class Neo4jMigrationService : INeo4jMigrationService
             movies.SelectMany(m => m.Awards.Select(a => Neo4jMappings.Edge(m.Id, a.Id))));
         await CreateEdgesAsync("Movie", "AVAILABLE_ON", "StreamingService",
             movies.SelectMany(m => m.StreamingServices.Select(s => Neo4jMappings.Edge(m.Id, s.Id))));
+
+        // (Movie)-[:HAS_REVIEW_SUMMARY]->(ReviewSummary): AI-resuméerne fra MovieReviewSummaries.
+        var summaries = movies.Where(m => m.MovieReviewSummary is not null)
+            .Select(m => Neo4jMappings.ToRow(m.MovieReviewSummary!))
+            .ToList();
+        foreach (var batch in summaries.Chunk(BatchSize))
+        {
+            await RunAndVerifyAsync(
+                """
+                UNWIND $rows AS row
+                MATCH (m:Movie {id: row.movieId})
+                CREATE (m)-[:HAS_REVIEW_SUMMARY]->(:ReviewSummary {summary: row.summary, praise: row.praise,
+                    criticism: row.criticism, reviewCount: row.reviewCount, model: row.model,
+                    generatedAt: datetime(row.generatedAt)})
+                """,
+                batch, expectedNodes: batch.Length, expectedEdges: batch.Length, what: "ReviewSummary + HAS_REVIEW_SUMMARY");
+        }
+        Console.WriteLine($"  ReviewSummary: {summaries.Count} noder (+ HAS_REVIEW_SUMMARY)");
     }
 
     private async Task MigrateSeriesAsync(CancellationToken cancellationToken)

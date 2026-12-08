@@ -45,7 +45,7 @@ public sealed class OllamaClient(HttpClient http, IOptions<OllamaSettings> optio
 
     public string Model => _settings.Model;
 
-    public async Task<ReviewSummaryText> SummarizeReviewsAsync(string title, int ratingCount, decimal averageRating,
+    public async Task<ReviewSummaryText> SummarizeReviewsAsync(string title, long ratingCount, decimal averageRating,
         IReadOnlyList<ReviewForSummary> reviews, CancellationToken cancellationToken)
     {
         var prompt = new StringBuilder()

@@ -44,6 +44,9 @@ builder.Services.AddKeyedScoped<IAuthService, MySqlAuthService>(DatabaseNames.My
 builder.Services.AddKeyedScoped<IAuthService, MongoAuthService>(DatabaseNames.MongoDb);
 builder.Services.AddKeyedScoped<IAuthService, Neo4jAuthService>(DatabaseNames.Neo4j);
 builder.Services.AddKeyedScoped<IMovieReviewSummaryService, MySqlMovieReviewSummaryService>(DatabaseNames.MySql);
+builder.Services.AddKeyedScoped<IMovieReviewSummaryService, MongoMovieReviewSummaryService>(DatabaseNames.MongoDb);
+builder.Services.AddKeyedScoped<IMovieReviewSummaryService, Neo4jMovieReviewSummaryService>(DatabaseNames.Neo4j);
+builder.Services.AddScoped<ReviewSummaryGenerator>();
 
 // AI-berigelse via Ollama (OLLAMA_* i .env). Uden URL eller med Enabled=false kaldes modellen aldrig.
 builder.Services.Configure<OllamaSettings>(builder.Configuration.GetSection("Ollama"));

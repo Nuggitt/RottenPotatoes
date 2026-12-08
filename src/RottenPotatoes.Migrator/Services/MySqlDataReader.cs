@@ -41,6 +41,7 @@ public class MySqlDataReader : IMySqlDataReader
             .Include(m => m.Directors)
             .Include(m => m.Awards)
             .Include(m => m.StreamingServices)
+            .Include(m => m.MovieReviewSummary)
             // Én SQL-query pr. Include i stedet for ét stort JOIN, der ganger rækkerne op.
             .AsSplitQuery()
             .OrderBy(m => m.Id)

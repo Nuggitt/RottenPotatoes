@@ -37,4 +37,8 @@ public class MovieDocument
     public List<NamedReference> Awards { get; set; } = [];
 
     public List<NamedReference> StreamingServices { get; set; } = [];
+
+    /// <summary>AI-resumé af anmeldelserne (MovieReviewSummaries). Kun med, når der er genereret et.</summary>
+    [BsonIgnoreIfNull]
+    public EmbeddedReviewSummary? ReviewSummary { get; set; }
 }

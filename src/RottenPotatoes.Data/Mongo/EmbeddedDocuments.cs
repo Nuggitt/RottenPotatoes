@@ -49,3 +49,20 @@ public class EmbeddedReview
 
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>{ summary, praise, criticism, reviewCount, model, generatedAt } – AI-resumé indlejret i filmen.</summary>
+[BsonNoId]
+public class EmbeddedReviewSummary
+{
+    public string Summary { get; set; } = string.Empty;
+
+    public string Praise { get; set; } = string.Empty;
+
+    public string Criticism { get; set; } = string.Empty;
+
+    public int ReviewCount { get; set; }
+
+    public string Model { get; set; } = string.Empty;
+
+    public DateTime GeneratedAt { get; set; }
+}

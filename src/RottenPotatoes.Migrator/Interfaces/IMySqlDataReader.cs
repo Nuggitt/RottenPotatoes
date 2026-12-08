@@ -20,7 +20,7 @@ public interface IMySqlDataReader
 
     Task<List<StreamingService>> GetStreamingServicesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Film inkl. genrer, skuespillere, instruktører, priser og streamingtjenester.</summary>
+    /// <summary>Film inkl. genrer, skuespillere, instruktører, priser, streamingtjenester og AI-resumé.</summary>
     Task<List<Movie>> GetMoviesWithRelationsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Serier inkl. genrer, skuespillere, instruktører, priser og streamingtjenester.</summary>

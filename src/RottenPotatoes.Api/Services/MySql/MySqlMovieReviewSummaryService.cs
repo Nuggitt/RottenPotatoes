@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RottenPotatoes.Api.DTOs;
 using RottenPotatoes.Api.Interfaces;
@@ -8,15 +7,9 @@ using RottenPotatoes.Data.Context;
 namespace RottenPotatoes.Api.Services.MySql;
 
 /// <summary>AI-resuméer af anmeldelser, gemt i tabellen MovieReviewSummaries.</summary>
-public sealed class MySqlMovieReviewSummaryService(
-    RottenPotatoesDbContext context,
-    OllamaClient ollama,
-    TimeProvider timeProvider,
-    ILogger<MySqlMovieReviewSummaryService> logger) : IMovieReviewSummaryService
+public sealed class MySqlMovieReviewSummaryService(RottenPotatoesDbContext context, ReviewSummaryGenerator generator)
+    : IMovieReviewSummaryService
 {
-    /// <summary>De nyeste anmeldelser. Begrænser prompten, så den passer i modellens kontekst.</summary>
-    private const int MaxReviews = 25;
-
     public Task<MovieReviewSummaryDto?> GetAsync(uint movieId, CancellationToken cancellationToken = default)
         => context.MovieReviewSummaries
             .AsNoTracking()
@@ -36,7 +29,7 @@ public sealed class MySqlMovieReviewSummaryService(
 
     public async Task<ServiceResult<MovieReviewSummaryDto>> GenerateAsync(uint movieId, CancellationToken cancellationToken = default)
     {
-        if (!ollama.Enabled)
+        if (!generator.Enabled)
         {
             return new ServiceResult<MovieReviewSummaryDto>(ServiceStatus.Unavailable);
         }
@@ -56,7 +49,7 @@ public sealed class MySqlMovieReviewSummaryService(
             .Where(r => r.Rating.MovieId == movieId)
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
-            .Take(MaxReviews)
+            .Take(ReviewSummaryGenerator.MaxReviews)
             .Select(r => new ReviewForSummary(r.Rating.Score, r.Content))
             .ToListAsync(cancellationToken);
         if (reviews.Count == 0)
@@ -64,41 +57,20 @@ public sealed class MySqlMovieReviewSummaryService(
             return ServiceResult<MovieReviewSummaryDto>.Conflict();
         }
 
-        ReviewSummaryText text;
-        try
+        var summary = await generator.GenerateAsync(movieId, movie.Title, movie.RatingCount, movie.AverageRating, reviews, cancellationToken);
+        if (summary is null)
         {
-            text = await ollama.SummarizeReviewsAsync(movie.Title, movie.RatingCount, movie.AverageRating, reviews, cancellationToken);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
-            && ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
-        {
-            logger.LogWarning(ex, "AI-resumé af film {MovieId} fejlede.", movieId);
             return new ServiceResult<MovieReviewSummaryDto>(ServiceStatus.Unavailable);
         }
-
-        // Kolonnen er datetime uden brøkdele af sekunder.
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var generatedAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
-        var reviewCount = (uint)reviews.Count;
-        var model = ollama.Model;
 
         // Én atomisk upsert: to samtidige genereringer giver én række, og den sidste vinder.
         await context.Database.ExecuteSqlAsync($"""
             INSERT INTO MovieReviewSummaries (MovieId, Summary, Praise, Criticism, ReviewCount, Model, GeneratedAt)
-            VALUES ({movieId}, {text.Summary}, {text.Praise}, {text.Criticism}, {reviewCount}, {model}, {generatedAt}) AS new
+            VALUES ({movieId}, {summary.Summary}, {summary.Praise}, {summary.Criticism}, {summary.ReviewCount}, {summary.Model}, {summary.GeneratedAt}) AS new
             ON DUPLICATE KEY UPDATE Summary = new.Summary, Praise = new.Praise, Criticism = new.Criticism,
                 ReviewCount = new.ReviewCount, Model = new.Model, GeneratedAt = new.GeneratedAt
             """, cancellationToken);
 
-        return ServiceResult<MovieReviewSummaryDto>.Ok(new MovieReviewSummaryDto
-        {
-            MovieId = movieId,
-            Summary = text.Summary,
-            Praise = text.Praise,
-            Criticism = text.Criticism,
-            ReviewCount = reviewCount,
-            Model = model,
-            GeneratedAt = generatedAt,
-        });
+        return ServiceResult<MovieReviewSummaryDto>.Ok(summary);
     }
 }
